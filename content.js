@@ -5,7 +5,7 @@
 (function() {
   'use strict';
   
-  console.log('[AREX Content Script] 内容脚本已加载');
+  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本已加载');
   
   // 注入拦截脚本到主世界
   function injectScript() {
@@ -15,10 +15,10 @@
       script.src = chrome.runtime.getURL('inject.js');
       script.onload = function() {
         this.remove();
-        console.log('[AREX Content Script] ✅ 拦截脚本已注入到主世界');
+        console.log('【AREX-EXACTOR】[AREX Content Script] ✅ 拦截脚本已注入到主世界');
       };
       script.onerror = function() {
-        console.error('[AREX Content Script] ❌ 注入脚本失败，尝试备用方法');
+        console.error('【AREX-EXACTOR】[AREX Content Script] ❌ 注入脚本失败，尝试备用方法');
         this.remove();
         // 备用方法：使用 scripting API
         injectScriptFallback();
@@ -35,13 +35,13 @@
           if (container2) {
             container2.appendChild(script);
           } else {
-            console.error('[AREX Content Script] ❌ 无法找到插入点');
+            console.error('【AREX-EXACTOR】[AREX Content Script] ❌ 无法找到插入点');
             injectScriptFallback();
           }
         }, 10);
       }
     } catch (e) {
-      console.error('[AREX Content Script] 注入失败:', e);
+      console.error('【AREX-EXACTOR】[AREX Content Script] 注入失败:', e);
       injectScriptFallback();
     }
   }
@@ -50,9 +50,9 @@
   function injectScriptFallback() {
     chrome.runtime.sendMessage({ action: 'injectScript' }, (response) => {
       if (chrome.runtime.lastError) {
-        console.error('[AREX Content Script] 备用注入方法也失败:', chrome.runtime.lastError.message);
+        console.error('【AREX-EXACTOR】[AREX Content Script] 备用注入方法也失败:', chrome.runtime.lastError.message);
       } else {
-        console.log('[AREX Content Script] ✅ 使用备用方法注入成功');
+        console.log('【AREX-EXACTOR】[AREX Content Script] ✅ 使用备用方法注入成功');
       }
     });
   }
@@ -69,7 +69,7 @@
         responseSig: data.responseSig
       }, (response) => {
         if (chrome.runtime.lastError) {
-          console.error('[AREX Content Script] 检查去重失败:', chrome.runtime.lastError.message);
+          console.error('【AREX-EXACTOR】[AREX Content Script] 检查去重失败:', chrome.runtime.lastError.message);
           // 发送错误响应
           window.dispatchEvent(new CustomEvent('__arexResponse', {
             detail: {
@@ -94,7 +94,7 @@
         record: data.record
       }, (response) => {
         if (chrome.runtime.lastError) {
-          console.error('[AREX Content Script] 发送记录失败:', chrome.runtime.lastError.message);
+          console.error('【AREX-EXACTOR】[AREX Content Script] 发送记录失败:', chrome.runtime.lastError.message);
         }
       });
     } else if (action === 'getStatus') {
@@ -149,7 +149,7 @@
       if (document.head || document.documentElement) {
         injectScript();
       } else {
-        console.warn('[AREX Content Script] ⚠️ DOM 未准备好，延迟注入');
+        console.warn('【AREX-EXACTOR】[AREX Content Script] ⚠️ DOM 未准备好，延迟注入');
         // 延迟注入
         document.addEventListener('DOMContentLoaded', injectScript, { once: true });
         window.addEventListener('load', injectScript, { once: true });
@@ -179,11 +179,11 @@
   window.addEventListener('message', function(event) {
     if (event.data && event.data.type === '__arexCheckInjected') {
       if (!event.data.injected) {
-        console.log('[AREX Content Script] 检测到主世界未注入，重新注入');
+        console.log('【AREX-EXACTOR】[AREX Content Script] 检测到主世界未注入，重新注入');
         injectScript();
       }
     }
   });
   
-  console.log('[AREX Content Script] 内容脚本初始化完成');
+  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本初始化完成');
 })();

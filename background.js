@@ -65,6 +65,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 // 监听扩展安装
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('AREX Record ID 提取器已安装');
+  console.log('【AREX-EXACTOR】AREX Record ID 提取器已安装');
 });
 

@@ -71,7 +71,7 @@
   // 从URL提取接口名称（域名之后的完整路径，包含查询参数）
   function extractApiName(url) {
       if (!url || typeof url !== 'string') {
-          console.warn('[接口名称提取] URL为空或不是字符串:', url);
+          console.warn('【AREX-EXACTOR】[接口名称提取] URL为空或不是字符串:', url);
           return '';
       }
       
@@ -90,7 +90,7 @@
                   urlObj = new URL(url, window.location.href);
               } catch (e) {
                   // 如果使用base URL也失败，尝试直接处理相对路径
-                  console.warn('[接口名称提取] 相对路径解析失败，尝试字符串处理:', url, e);
+                  console.warn('【AREX-EXACTOR】[接口名称提取] 相对路径解析失败，尝试字符串处理:', url, e);
                   throw e;
               }
           }
@@ -106,7 +106,7 @@
           
           // 如果路径为空，返回空字符串
           if (!apiName) {
-              console.warn('[接口名称提取] 提取结果为空，URL:', url);
+              console.warn('【AREX-EXACTOR】[接口名称提取] 提取结果为空，URL:', url);
           }
           
           return apiName || '';
@@ -148,11 +148,11 @@
               }
               
           } catch (e2) {
-              console.warn('[接口名称提取] 字符串处理也失败:', url, e2);
+              console.warn('【AREX-EXACTOR】[接口名称提取] 字符串处理也失败:', url, e2);
           }
           
           // 如果所有方法都失败，返回空字符串并记录警告
-          console.warn('[接口名称提取] 无法提取接口名称，URL格式可能不支持:', url);
+          console.warn('【AREX-EXACTOR】[接口名称提取] 无法提取接口名称，URL格式可能不支持:', url);
           return '';
       }
   }
@@ -177,7 +177,7 @@
               // 只处理状态码为200的请求
               if (response.status !== 200) {
                   if (arexRecordId) {
-                      console.log(`[跳过] ${method} ${url} - 状态码: ${response.status} (非200，已过滤)`);
+                      console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - 状态码: ${response.status} (非200，已过滤)`);
                   }
                   return response;
               }
@@ -206,7 +206,7 @@
                   
                   // 检查是否为重复请求
                   if (isDuplicateRequest(requestSig, responseSig)) {
-                      console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+                      console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
                       return response;
                   }
                   
@@ -224,13 +224,13 @@
                   };
                   
                   recordData.push(record);
-                  console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+                  console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
               }
               
               return response;
           })
           .catch(error => {
-              console.error('Fetch请求失败:', error);
+              console.error('【AREX-EXACTOR】Fetch请求失败:', error);
               throw error;
           });
   };
@@ -270,7 +270,7 @@
               // 只处理状态码为200的请求
               if (xhr.status !== 200) {
                   if (arexRecordId) {
-                      console.log(`[跳过] ${method} ${url} - 状态码: ${xhr.status} (非200，已过滤)`);
+                      console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - 状态码: ${xhr.status} (非200，已过滤)`);
                   }
                   return;
               }
@@ -302,7 +302,7 @@
                   
                   // 检查是否为重复请求
                   if (isDuplicateRequest(requestSig, responseSig)) {
-                      console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+                      console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
                       return;
                   }
                   
@@ -320,10 +320,10 @@
                   };
                   
                   recordData.push(record);
-                  console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+                  console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
               }
           } catch (e) {
-              console.error('读取XHR响应头失败:', e);
+              console.error('【AREX-EXACTOR】读取XHR响应头失败:', e);
           }
       });
       
@@ -338,11 +338,11 @@
               // Performance API不直接提供响应头，但可以记录URL
               // 主要用于补充记录
               if (entry.name && !recordData.find(r => r.url === entry.name)) {
-                  console.log(`[发现] ${entry.name} (无法获取响应头，请使用Network面板导出HAR)`);
+                  console.log(`【AREX-EXACTOR】[发现] ${entry.name} (无法获取响应头，请使用Network面板导出HAR)`);
               }
           });
       } catch (e) {
-          console.warn('Performance API不可用:', e);
+          console.warn('【AREX-EXACTOR】Performance API不可用:', e);
       }
   }
   
@@ -380,8 +380,8 @@
       const csvContent = generateCSV();
       
       if (!csvContent) {
-          console.warn('没有收集到任何arex-record-id数据！');
-          console.log('提示：请先执行一些请求操作，然后再运行 downloadCSV()');
+          console.warn('【AREX-EXACTOR】没有收集到任何arex-record-id数据！');
+          console.log('【AREX-EXACTOR】提示：请先执行一些请求操作，然后再运行 downloadCSV()');
           return;
       }
       
@@ -406,37 +406,37 @@
       // 清理URL对象
       setTimeout(() => URL.revokeObjectURL(url), 100);
       
-      console.log(`✅ CSV文件已下载: ${filename}`);
-      console.log(`📊 共收集 ${recordData.length} 条唯一记录`);
-      console.log(`🔄 已处理 ${seenRequests.size} 个请求（已自动去重 ${seenRequests.size - recordData.length} 条重复记录）`);
+      console.log(`【AREX-EXACTOR】✅ CSV文件已下载: ${filename}`);
+      console.log(`【AREX-EXACTOR】📊 共收集 ${recordData.length} 条唯一记录`);
+      console.log(`【AREX-EXACTOR】🔄 已处理 ${seenRequests.size} 个请求（已自动去重 ${seenRequests.size - recordData.length} 条重复记录）`);
   }
   
   // 显示统计信息
   function showStats() {
-      console.log('\n📊 arex-record-id 收集统计:');
-      console.log(`总记录数: ${recordData.length}`);
-      console.log(`已去重请求数: ${seenRequests.size}`);
+      console.log('【AREX-EXACTOR】\n📊 arex-record-id 收集统计:');
+      console.log(`【AREX-EXACTOR】总记录数: ${recordData.length}`);
+      console.log(`【AREX-EXACTOR】已去重请求数: ${seenRequests.size}`);
       
       if (recordData.length > 0) {
-          console.log('\n最近5条记录:');
+          console.log('【AREX-EXACTOR】\n最近5条记录:');
           recordData.slice(-5).forEach((record, index) => {
-              console.log(`${index + 1}. [${record.method}] ${record.url}`);
-              console.log(`   接口名称: ${record.apiName || '(未提取)'}`);
-              console.log(`   arex-record-id: ${record.arexRecordId}`);
+              console.log(`【AREX-EXACTOR】${index + 1}. [${record.method}] ${record.url}`);
+              console.log(`【AREX-EXACTOR】   接口名称: ${record.apiName || '(未提取)'}`);
+              console.log(`【AREX-EXACTOR】   arex-record-id: ${record.arexRecordId}`);
           });
           
           // 统计唯一值
           const uniqueIds = new Set(recordData.map(r => r.arexRecordId));
-          console.log(`\n唯一arex-record-id数量: ${uniqueIds.size}`);
+          console.log(`【AREX-EXACTOR】\n唯一arex-record-id数量: ${uniqueIds.size}`);
           
           // 显示去重效果
           const totalRequests = seenRequests.size;
           const savedRequests = totalRequests - recordData.length;
           if (savedRequests > 0) {
-              console.log(`去重节省: ${savedRequests} 条重复记录`);
+              console.log(`【AREX-EXACTOR】去重节省: ${savedRequests} 条重复记录`);
           }
       } else {
-          console.log('暂无数据，请先执行一些请求操作');
+          console.log('【AREX-EXACTOR】暂无数据，请先执行一些请求操作');
       }
   }
   
@@ -446,13 +446,13 @@
       const seenCount = seenRequests.size;
       recordData.length = 0;
       seenRequests.clear();
-      console.log(`已清空 ${count} 条记录（已处理 ${seenCount} 个请求）`);
+      console.log(`【AREX-EXACTOR】已清空 ${count} 条记录（已处理 ${seenCount} 个请求）`);
   }
   
   // 导出为JSON（备用）
   function exportJSON() {
       if (recordData.length === 0) {
-          console.warn('没有数据可导出');
+          console.warn('【AREX-EXACTOR】没有数据可导出');
           return;
       }
       
@@ -472,24 +472,24 @@
       document.body.removeChild(link);
       
       setTimeout(() => URL.revokeObjectURL(url), 100);
-      console.log(`✅ JSON文件已下载: ${filename}`);
+      console.log(`【AREX-EXACTOR】✅ JSON文件已下载: ${filename}`);
   }
   
   // 测试接口名称提取函数（用于调试）
   function testExtractApiName(testUrl) {
       if (!testUrl) {
-          console.log('用法: arexRecordExtractor.testExtractApiName("你的URL")');
-          console.log('示例:');
-          console.log('  arexRecordExtractor.testExtractApiName("http://example.com/api/user/login?id=123")');
-          console.log('  arexRecordExtractor.testExtractApiName("/api/user/login")');
+          console.log('【AREX-EXACTOR】用法: arexRecordExtractor.testExtractApiName("你的URL")');
+          console.log('【AREX-EXACTOR】示例:');
+          console.log('【AREX-EXACTOR】  arexRecordExtractor.testExtractApiName("http://example.com/api/user/login?id=123")');
+          console.log('【AREX-EXACTOR】  arexRecordExtractor.testExtractApiName("/api/user/login")');
           return;
       }
       
       const result = extractApiName(testUrl);
-      console.log('测试URL:', testUrl);
-      console.log('提取结果:', result);
-      console.log('结果类型:', typeof result);
-      console.log('结果长度:', result.length);
+      console.log('【AREX-EXACTOR】测试URL:', testUrl);
+      console.log('【AREX-EXACTOR】提取结果:', result);
+      console.log('【AREX-EXACTOR】结果类型:', typeof result);
+      console.log('【AREX-EXACTOR】结果长度:', result.length);
       return result;
   }
 
@@ -498,7 +498,7 @@
     XMLHttpRequest.prototype.open = originalXHROpen;
     XMLHttpRequest.prototype.send = originalXHRSend;
     XMLHttpRequest.prototype.setRequestHeader = originalXHRSetRequestHeader;
-    console.log('拦截器已关闭');
+    console.log('【AREX-EXACTOR】拦截器已关闭');
   }
 
   function openInterceptor(){
@@ -506,7 +506,7 @@
     XMLHttpRequest.prototype.open = originalXHROpen;
     XMLHttpRequest.prototype.send = originalXHRSend;
     XMLHttpRequest.prototype.setRequestHeader = originalXHRSetRequestHeader;
-    console.log('拦截器已打开');
+    console.log('【AREX-EXACTOR】拦截器已打开');
   }
   
   // 暴露全局函数

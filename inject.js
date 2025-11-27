@@ -13,7 +13,7 @@
   window.__arexInjected = true;
   
   // 调试模式 - 已关闭以提高性能
-  const DEBUG_MODE = false;
+  const DEBUG_MODE = true;
   
   // 拦截器状态（默认开启）
   let interceptorEnabled = true;
@@ -29,7 +29,7 @@
   // 监听状态更新
   window.addEventListener('__arexStatusUpdate', function(event) {
     interceptorEnabled = event.detail.enabled !== false;
-    console.log(`[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
+    console.log(`【AREX-EXACTOR】[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
   });
   
   // 初始化时获取状态
@@ -130,7 +130,7 @@
       });
     } catch (e) {
       if (DEBUG_MODE) {
-        console.error('[AREX优化] 重复检查出错:', e);
+        console.error('【AREX-EXACTOR】[AREX优化] 重复检查出错:', e);
       }
       // 出错时默认不是重复请求
       return false;
@@ -196,7 +196,7 @@
     const method = options.method || 'GET';
     
     if (DEBUG_MODE) {
-      console.log(`[AREX调试] 拦截到 fetch ${method} 请求: ${url}`);
+      console.log(`【AREX-EXACTOR】[AREX调试] 拦截到 fetch ${method} 请求: ${url}`);
     }
     
     return originalFetch.apply(this, args)
@@ -218,7 +218,7 @@
             const isDuplicate = await checkDuplicate(requestSig, responseSig);
             if (isDuplicate) {
               if (DEBUG_MODE) {
-                console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+                console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
               }
               return response;
             }
@@ -241,7 +241,7 @@
             sendRecord(record);
             
             if (DEBUG_MODE) {
-              console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+              console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
             }
           }
         }
@@ -250,7 +250,7 @@
       })
       .catch(error => {
         if (DEBUG_MODE) {
-          console.error('[AREX错误] Fetch请求失败:', error);
+          console.error('【AREX-EXACTOR】[AREX错误] Fetch请求失败:', error);
         }
         throw error;
       });
@@ -291,7 +291,7 @@
       xhr._arexProcessed = true;
       
       if (DEBUG_MODE) {
-        console.log(`[AREX调试] 拦截到 XHR ${method} 请求: ${url}`);
+        console.log(`【AREX-EXACTOR】[AREX调试] 拦截到 XHR ${method} 请求: ${url}`);
       }
       
       xhr.addEventListener('load', async function() {
@@ -301,7 +301,7 @@
             const arexRecordId = xhr.getResponseHeader('arex-record-id');
             
             if (DEBUG_MODE) {
-              console.log(`[AREX调试] XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
+              console.log(`【AREX-EXACTOR】[AREX调试] XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
             }
             
             // 仅当有arexRecordId时才进行进一步处理
@@ -317,7 +317,7 @@
               const isDuplicate = await checkDuplicate(requestSig, responseSig);
               if (isDuplicate) {
                 if (DEBUG_MODE) {
-                  console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+                  console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
                 }
                 return;
               }
@@ -340,13 +340,13 @@
               sendRecord(record);
               
               if (DEBUG_MODE) {
-                console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+                console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
               }
             }
           }
         } catch (e) {
           if (DEBUG_MODE) {
-            console.error('[AREX错误] 读取XHR响应头失败:', e);
+            console.error('【AREX-EXACTOR】[AREX错误] 读取XHR响应头失败:', e);
           }
         }
       });
@@ -356,8 +356,8 @@
   };
   
   if (DEBUG_MODE) {
-    console.log('[AREX注入] 拦截器已注入到主世界');
-    console.log('[AREX验证] fetch 拦截:', window.fetch !== originalFetch ? '✅ 已生效' : '❌ 失败');
-    console.log('[AREX验证] XMLHttpRequest 拦截:', XMLHttpRequest.prototype.send !== originalXHRSend ? '✅ 已生效' : '❌ 失败');
+    console.log('【AREX-EXACTOR】[AREX注入] 拦截器已注入到主世界');
+    console.log('【AREX-EXACTOR】[AREX验证] fetch 拦截:', window.fetch !== originalFetch ? '✅ 已生效' : '❌ 失败');
+    console.log('【AREX-EXACTOR】[AREX验证] XMLHttpRequest 拦截:', XMLHttpRequest.prototype.send !== originalXHRSend ? '✅ 已生效' : '❌ 失败');
   }
 })();

@@ -46,6 +46,6 @@ function generateIcon(size) {
 sizes.forEach(size => {
   const buffer = generateIcon(size);
   fs.writeFileSync(`icons/icon${size}.png`, buffer);
-  console.log(`✓ Generated icon${size}.png`);
+  console.log(`【AREX-EXACTOR】✓ Generated icon${size}.png`);
 });
 

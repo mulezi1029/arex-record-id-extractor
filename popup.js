@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
       
       // 显示提示
       const message = enabled ? '拦截器已开启' : '拦截器已关闭';
-      console.log(`[AREX Popup] ${message}`);
+      console.log(`【AREX-EXACTOR】[AREX Popup] ${message}`);
     });
   });
   
