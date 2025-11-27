@@ -220,9 +220,21 @@
             // 避免处理大型响应体，只获取content-type信息
             const contentType = response.headers.get('content-type') || '';
             
-            // 生成轻量级的请求和响应签名
-            const requestSig = generateRequestSignature(url, null); // 不使用请求体生成签名
-            const responseSig = `type_${contentType.substring(0, 50)}`; // 只使用content-type作为响应签名
+            // 使用请求与响应结合判断是否重复
+            const requestSig = generateRequestSignature(url, options.body); // 使用请求体生成签名
+            // 尝试获取响应体内容生成完整的响应签名
+            let responseBody = null;
+            try {
+              // 克隆响应以获取内容而不影响原始响应
+              const clonedResponse = response.clone();
+              const text = await clonedResponse.text();
+              responseBody = text;
+            } catch (e) {
+              if (DEBUG_MODE) {
+                console.warn('【AREX-EXACTOR】[AREX警告] 无法获取响应体内容:', e);
+              }
+            }
+            const responseSig = generateResponseSignature(responseBody);
             
             // 检查是否为重复请求
             const isDuplicate = await checkDuplicate(requestSig, responseSig);
@@ -319,9 +331,19 @@
               // 避免处理大型响应体，只获取content-type信息
               const contentType = xhr.getResponseHeader('content-type') || '';
               
-              // 生成轻量级的请求和响应签名
-              const requestSig = generateRequestSignature(url, null); // 不使用请求体生成签名
-              const responseSig = `type_${contentType.substring(0, 50)}`; // 只使用content-type作为响应签名
+              // 使用请求与响应结合判断是否重复
+              const requestBody = args[0]; // 获取请求体
+              const requestSig = generateRequestSignature(url, requestBody); // 使用请求体生成签名
+              // 尝试获取响应体内容生成完整的响应签名
+              let responseBody = null;
+              try {
+                responseBody = xhr.responseText;
+              } catch (e) {
+                if (DEBUG_MODE) {
+                  console.warn('【AREX-EXACTOR】[AREX警告] 无法获取XHR响应体内容:', e);
+                }
+              }
+              const responseSig = generateResponseSignature(responseBody);
               
               // 检查是否为重复请求
               const isDuplicate = await checkDuplicate(requestSig, responseSig);
