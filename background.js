@@ -119,10 +119,36 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       });
     });
   } else if (request.action === 'getWhitelistStatus') {
-    sendResponse({
-      enabled: whitelistEnabled,
-      whitelist: whitelist
+    sendResponse({ 
+      enabled: whitelistEnabled, 
+      whitelist: whitelist 
     });
+  } else if (request.action === 'checkInjectionStatus') {
+    // 使用scripting API检查注入状态
+    if (sender.tab && sender.tab.id) {
+      try {
+        chrome.scripting.executeScript({
+          target: { tabId: sender.tab.id },
+          function: () => {
+            return { injected: !!window.__arexInjected };
+          }
+        }, (results) => {
+          if (chrome.runtime.lastError) {
+            console.error('【AREX-EXACTOR】[Background] 检查注入状态执行脚本失败:', chrome.runtime.lastError.message);
+            sendResponse({ injected: false });
+          } else if (results && results.length > 0) {
+            sendResponse({ injected: results[0].result.injected });
+          } else {
+            sendResponse({ injected: false });
+          }
+        });
+      } catch (e) {
+        console.error('【AREX-EXACTOR】[Background] 检查注入状态异常:', e);
+        sendResponse({ injected: false });
+      }
+    } else {
+      sendResponse({ injected: false });
+    }
   }
   
   return true; // 保持消息通道开放

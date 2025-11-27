@@ -186,17 +186,15 @@
   window.addEventListener('load', function() {
     // 检查是否已经注入（通过检查主世界的标记）
     setTimeout(() => {
-      // 通过 postMessage 检查主世界是否已注入
-      const checkScript = document.createElement('script');
-      checkScript.textContent = `
-        if (!window.__arexInjected) {
-          window.postMessage({ type: '__arexCheckInjected', injected: false }, '*');
-        } else {
-          window.postMessage({ type: '__arexCheckInjected', injected: true }, '*');
+      // 使用chrome.scripting.executeScript替代内联脚本
+      chrome.runtime.sendMessage({ action: 'checkInjectionStatus' }, (response) => {
+        if (chrome.runtime.lastError) {
+          console.error('【AREX-EXACTOR】[AREX Content Script] 检查注入状态失败:', chrome.runtime.lastError.message);
+        } else if (!response?.injected) {
+          console.log('【AREX-EXACTOR】[AREX Content Script] 检测到主世界未注入，重新注入');
+          injectScript();
         }
-      `;
-      (document.head || document.documentElement).appendChild(checkScript);
-      checkScript.remove();
+      });
     }, 100);
   });
   
