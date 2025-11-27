@@ -29,7 +29,17 @@
   // 监听状态更新
   window.addEventListener('__arexStatusUpdate', function(event) {
     interceptorEnabled = event.detail.enabled !== false;
-    console.log(`【AREX-EXACTOR】[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
+    if (DEBUG_MODE) {
+      console.log(`【AREX-EXACTOR】[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
+    }
+  });
+  
+  // 监听清空数据命令，同步清空本地缓存
+  window.addEventListener('__arexClearData', function() {
+    localSeenRequests.clear();
+    if (DEBUG_MODE) {
+      console.log('【AREX-EXACTOR】[AREX优化] 本地缓存已清空');
+    }
   });
   
   // 初始化时获取状态

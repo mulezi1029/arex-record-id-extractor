@@ -116,6 +116,10 @@
         detail: { enabled: request.enabled }
       }));
       sendResponse({ success: true });
+    } else if (request.action === 'clearLocalCache') {
+      // 将清空本地缓存的命令发送到主世界
+      window.dispatchEvent(new CustomEvent('__arexClearData', {}));
+      sendResponse({ success: true });
     }
     return true;
   });

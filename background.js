@@ -40,6 +40,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     recordData = [];
     seenRequests.clear();
     saveData();
+    // 发送消息到所有标签页，通知清空本地缓存
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach(tab => {
+        try {
+          chrome.tabs.sendMessage(tab.id, { action: 'clearLocalCache' });
+        } catch (e) {
+          // 忽略无法发送消息的标签页
+        }
+      });
+    });
     sendResponse({ success: true });
   } else if (request.action === 'checkDuplicate') {
     const { requestSig, responseSig } = request;
