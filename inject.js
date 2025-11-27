@@ -330,7 +330,13 @@
             
             // 提取接口名称
             const apiName = extractApiName(url);
-            console.log(`【AREX-EXACTOR】Fetch [捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+            console.log(`【AREX-EXACTOR】Fetch [捕获] 请求详情：`);
+            console.table({
+                "请求方法": method,
+                "请求URL": url,
+                "记录ID": arexRecordId,
+                "接口名称": apiName
+            });
 
             // 创建记录
             const record = {
@@ -445,7 +451,13 @@
 
               // 提取接口名称
               const apiName = extractApiName(url);
-              console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+              console.log(`【AREX-EXACTOR】Xhr [捕获] 请求详情：`);
+              console.table({
+                "请求方法": method,
+                "请求URL": url,
+                "记录ID": arexRecordId,
+                "接口名称": apiName
+              });
               
               // 创建记录
               const record = {
