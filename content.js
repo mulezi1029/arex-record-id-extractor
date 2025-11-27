@@ -105,6 +105,18 @@
           detail: { enabled }
         }));
       });
+    } else if (action === 'getWhitelistStatus') {
+      // 获取白名单状态
+      chrome.runtime.sendMessage({ action: 'getWhitelistStatus' }, (response) => {
+        if (!chrome.runtime.lastError && response) {
+          window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
+            detail: {
+              enabled: response.enabled,
+              whitelist: response.whitelist
+            }
+          }));
+        }
+      });
     }
   });
   
@@ -119,6 +131,15 @@
     } else if (request.action === 'clearLocalCache') {
       // 将清空本地缓存的命令发送到主世界
       window.dispatchEvent(new CustomEvent('__arexClearData', {}));
+      sendResponse({ success: true });
+    } else if (request.action === 'updateWhitelistFilter') {
+      // 通知主世界更新白名单过滤状态
+      window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
+        detail: {
+          enabled: request.enabled,
+          whitelist: request.whitelist
+        }
+      }));
       sendResponse({ success: true });
     }
     return true;

@@ -18,6 +18,155 @@ document.addEventListener('DOMContentLoaded', () => {
   const statusIndicator = document.getElementById('status-indicator');
   const statusText = document.getElementById('interceptor-status-text');
   
+  // 白名单相关元素
+  const whitelistSection = document.getElementById('whitelist-section');
+  const whitelistInput = document.getElementById('whitelist-input');
+  const whitelistType = document.getElementById('whitelist-type');
+  const addWhitelistBtn = document.getElementById('add-whitelist');
+  const whitelistList = document.getElementById('whitelist-list');
+  const toggleWhitelistFilterBtn = document.getElementById('toggle-whitelist-filter');
+  
+  // 添加白名单设置按钮
+  const whitelistSettingsBtn = document.createElement('button');
+  whitelistSettingsBtn.className = 'btn btn-secondary';
+  whitelistSettingsBtn.innerHTML = '<span>🛡️</span><span>白名单设置</span>';
+  
+  // 将白名单设置按钮移动到页面顶部
+  const contentDiv = document.querySelector('.content');
+  const interceptorControlDiv = document.querySelector('.interceptor-control');
+  if (contentDiv && interceptorControlDiv) {
+    contentDiv.insertBefore(whitelistSettingsBtn, interceptorControlDiv.nextSibling);
+    // 添加顶部按钮样式
+    whitelistSettingsBtn.style.marginBottom = '15px';
+  }
+  
+  // 切换白名单设置面板显示
+  whitelistSettingsBtn.addEventListener('click', () => {
+    if (whitelistSection.style.display === 'none') {
+      whitelistSection.style.display = 'block';
+      loadWhitelist();
+    } else {
+      whitelistSection.style.display = 'none';
+    }
+  });
+  
+  // 加载白名单数据
+  function loadWhitelist() {
+    chrome.runtime.sendMessage({ action: 'getWhitelist' }, (response) => {
+      if (response && response.whitelist) {
+        displayWhitelist(response.whitelist);
+      } else {
+        displayWhitelist([]);
+      }
+      
+      // 更新白名单过滤状态
+      if (response && response.whitelistEnabled !== undefined) {
+        updateWhitelistFilterButton(response.whitelistEnabled);
+      } else {
+        updateWhitelistFilterButton(false);
+      }
+    });
+  }
+  
+  // 显示白名单列表
+  function displayWhitelist(whitelist) {
+    whitelistList.innerHTML = '';
+    
+    if (whitelist.length === 0) {
+      whitelistList.innerHTML = '<div style="text-align: center; color: #999; font-size: 12px;">暂无白名单项目</div>';
+      return;
+    }
+    
+    whitelist.forEach((item, index) => {
+      const whitelistItem = document.createElement('div');
+      whitelistItem.className = 'whitelist-item';
+      
+      const typeText = item.type === 'domain' ? '域名' : '接口';
+      
+      whitelistItem.innerHTML = `
+        <span class="whitelist-item-type ${item.type === 'api' ? 'api' : ''}">${typeText}</span>
+        <span class="whitelist-item-value">${item.pattern}</span>
+        <button class="whitelist-item-delete" data-index="${index}">删除</button>
+      `;
+      
+      whitelistList.appendChild(whitelistItem);
+    });
+    
+    // 添加删除按钮的事件监听
+    document.querySelectorAll('.whitelist-item-delete').forEach(button => {
+      button.addEventListener('click', (e) => {
+        const index = parseInt(e.target.getAttribute('data-index'));
+        removeWhitelistItem(index);
+      });
+    });
+  }
+  
+  // 添加白名单项目
+  function addWhitelistItem() {
+    const pattern = whitelistInput.value.trim();
+    const type = whitelistType.value;
+    
+    if (!pattern) {
+      alert('请输入域名或接口名');
+      return;
+    }
+    
+    chrome.runtime.sendMessage({ 
+      action: 'addWhitelistItem', 
+      item: { pattern, type } 
+    }, (response) => {
+      if (response && response.success) {
+        whitelistInput.value = '';
+        loadWhitelist();
+      }
+    });
+  }
+  
+  // 删除白名单项目
+  function removeWhitelistItem(index) {
+    chrome.runtime.sendMessage({ 
+      action: 'removeWhitelistItem', 
+      index: index 
+    }, (response) => {
+      if (response && response.success) {
+        loadWhitelist();
+      }
+    });
+  }
+  
+  // 切换白名单过滤状态
+  function toggleWhitelistFilter() {
+    chrome.runtime.sendMessage({ action: 'toggleWhitelistFilter' }, (response) => {
+      if (response && response.enabled !== undefined) {
+        updateWhitelistFilterButton(response.enabled);
+      }
+    });
+  }
+  
+  // 更新白名单过滤按钮显示
+  function updateWhitelistFilterButton(enabled) {
+    if (enabled) {
+      toggleWhitelistFilterBtn.textContent = '禁用白名单过滤';
+      toggleWhitelistFilterBtn.classList.add('btn-danger');
+      toggleWhitelistFilterBtn.classList.remove('btn-secondary');
+    } else {
+      toggleWhitelistFilterBtn.textContent = '启用白名单过滤';
+      toggleWhitelistFilterBtn.classList.add('btn-secondary');
+      toggleWhitelistFilterBtn.classList.remove('btn-danger');
+    }
+  }
+  
+  // 添加事件监听器
+  addWhitelistBtn.addEventListener('click', addWhitelistItem);
+  toggleWhitelistFilterBtn.addEventListener('click', toggleWhitelistFilter);
+  
+  // 支持按Enter键添加白名单
+  whitelistInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') {
+      addWhitelistItem();
+    }
+  });
+  
   // 加载统计数据
   function loadStats() {
     chrome.runtime.sendMessage({ action: 'getStats' }, (response) => {
@@ -38,14 +187,29 @@ document.addEventListener('DOMContentLoaded', () => {
       
       // 显示最近记录
       if (response.recentRecords && response.recentRecords.length > 0) {
+        // 按时间倒序排序记录
+        const sortedRecords = [...response.recentRecords].sort((a, b) => {
+          // 确保记录有timestamp属性
+          const timeA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+          const timeB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+          // 倒序排序（最新的在前）
+          return timeB - timeA;
+        });
+        
         recentRecordsEl.style.display = 'block';
-        recentListEl.innerHTML = response.recentRecords.map(record => {
+        recentListEl.innerHTML = sortedRecords.map(record => {
           const methodClass = `method-${record.method.toLowerCase()}`;
+          const recordTime = formatLocalTime(record.timestamp);
           return `
             <div class="record-item">
-              <span class="record-method ${methodClass}">${record.method}</span>
-              <span class="record-api">${record.apiName || record.url}</span>
-              <div class="record-id">ID: ${record.arexRecordId}</div>
+              <div class="record-header">
+                <span class="record-method ${methodClass}">${record.method}</span>
+                <span class="record-api">${record.apiName || record.url}</span>
+              </div>
+              <div class="record-meta">
+                <div class="record-id">ID: ${record.arexRecordId}</div>
+                ${recordTime ? `<div class="record-time">时间: ${recordTime}</div>` : ''}
+              </div>
             </div>
           `;
         }).join('');

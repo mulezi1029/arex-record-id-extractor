@@ -13,10 +13,14 @@
   window.__arexInjected = true;
   
   // 调试模式 - 已关闭以提高性能
-  const DEBUG_MODE = true;
+  const DEBUG_MODE = false;
   
   // 拦截器状态（默认开启）
   let interceptorEnabled = true;
+  
+  // 白名单状态
+  let whitelistEnabled = false;
+  let whitelist = [];
   
   // 从 storage 加载拦截器状态
   function loadInterceptorStatus() {
@@ -26,25 +30,43 @@
     }));
   }
   
+  // 从 storage 加载白名单状态
+  function loadWhitelistStatus() {
+    // 通过 content script 获取白名单状态
+    window.dispatchEvent(new CustomEvent('__arexMessage', {
+      detail: { action: 'getWhitelistStatus' }
+    }));
+  }
+  
   // 监听状态更新
   window.addEventListener('__arexStatusUpdate', function(event) {
     interceptorEnabled = event.detail.enabled !== false;
-    if (DEBUG_MODE) {
+    // if (DEBUG_MODE) {
       console.log(`【AREX-EXACTOR】[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
-    }
+    // }
+  });
+  
+  // 监听白名单状态更新
+  window.addEventListener('__arexWhitelistUpdate', function(event) {
+    whitelistEnabled = event.detail.enabled !== false;
+    whitelist = event.detail.whitelist || [];
+    // if (DEBUG_MODE) {
+      console.log(`【AREX-EXACTOR】[AREX注入] 白名单状态已更新: 启用=${whitelistEnabled}, 项目数=${whitelist.length}`);
+    // }
   });
   
   // 监听清空数据命令，同步清空本地缓存
   window.addEventListener('__arexClearData', function() {
     localSeenRequests.clear();
-    if (DEBUG_MODE) {
+    // if (DEBUG_MODE) {
       console.log('【AREX-EXACTOR】[AREX优化] 本地缓存已清空');
-    }
+    // }
   });
   
   // 初始化时获取状态
   setTimeout(() => {
     loadInterceptorStatus();
+    loadWhitelistStatus();
   }, 100);
   
   // 本地缓存，减少消息传递次数
@@ -93,6 +115,57 @@
     window.dispatchEvent(new CustomEvent('__arexMessage', {
       detail: { action, data }
     }));
+  }
+  
+  // 检查请求是否在白名单中
+  function isInWhitelist(url) {
+    // 如果白名单功能未启用，直接返回true表示允许所有请求
+    if (!whitelistEnabled) {
+      return true;
+    }
+    
+    // 如果白名单为空，直接返回true
+    if (!whitelist || whitelist.length === 0) {
+      return true;
+    }
+    
+    // 检查是否匹配任何白名单规则
+    for (const item of whitelist) {
+      const { pattern, type } = item;
+      
+      try {
+        if (type === 'domain') {
+          // 域名匹配：检查URL是否包含该域名
+          if (url.includes(pattern)) {
+            if (DEBUG_MODE) {
+              console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern}`);
+            }
+            return true;
+          }
+        } else if (type === 'api') {
+          // 接口名匹配：检查URL路径是否包含该接口名
+          const apiName = extractApiName(url);
+          if (apiName.includes(pattern)) {
+            if (DEBUG_MODE) {
+              console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配接口白名单 ${pattern}`);
+            }
+            return true;
+          }
+        }
+      } catch (e) {
+        if (DEBUG_MODE) {
+          console.error('【AREX-EXACTOR】[白名单] 匹配白名单规则失败:', e);
+        }
+        // 出错时继续检查下一个规则
+        continue;
+      }
+    }
+    
+    // 未匹配任何白名单规则
+    if (DEBUG_MODE) {
+      console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 未匹配任何白名单规则，将被跳过`);
+    }
+    return false;
   }
   
   // 检查是否为重复请求（优化版本）
@@ -190,7 +263,10 @@
   
   // 发送记录
   function sendRecord(record) {
-    sendToContentScript('addRecord', { record });
+    // 在发送记录前检查是否在白名单中
+    if (isInWhitelist(record.url)) {
+      sendToContentScript('addRecord', { record });
+    }
   }
   
   // 拦截 fetch
@@ -200,11 +276,19 @@
     if (!interceptorEnabled) {
       return originalFetch.apply(this, args);
     }
-    
+
     const url = args[0];
     const options = args[1] || {};
     const method = options.method || 'GET';
-    
+
+    // 如果请求不在白名单中，不进行拦截处理
+    if (!isInWhitelist(url)) {
+      if (DEBUG_MODE) {
+        console.log(`【AREX-EXACTOR】[白名单] fetch ${method} 请求 ${url} 不在白名单中，不进行拦截`);
+      }
+      return originalFetch.apply(this, args);
+    }
+
     if (DEBUG_MODE) {
       console.log(`【AREX-EXACTOR】[AREX调试] 拦截到 fetch ${method} 请求: ${url}`);
     }
@@ -239,15 +323,15 @@
             // 检查是否为重复请求
             const isDuplicate = await checkDuplicate(requestSig, responseSig);
             if (isDuplicate) {
-              if (DEBUG_MODE) {
-                console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
-              }
+              console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
               return response;
             }
             
+            
             // 提取接口名称
             const apiName = extractApiName(url);
-            
+            console.log(`【AREX-EXACTOR】Fetch [捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+
             // 创建记录
             const record = {
               timestamp: new Date().toISOString(),
@@ -262,9 +346,8 @@
             // 发送记录
             sendRecord(record);
             
-            if (DEBUG_MODE) {
-              console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
-            }
+            // if (DEBUG_MODE) {
+            // }
           }
         }
         
@@ -302,9 +385,17 @@
     const xhr = this;
     const method = xhr._method || 'GET';
     const url = xhr._url || '';
-    
+
     // 如果拦截器已关闭，直接调用原始 send
     if (!interceptorEnabled) {
+      return originalXHRSend.apply(this, args);
+    }
+
+    // 如果请求不在白名单中，不进行拦截处理
+    if (!isInWhitelist(url)) {
+      if (DEBUG_MODE) {
+        console.log(`【AREX-EXACTOR】[白名单] XHR ${method} 请求 ${url} 不在白名单中，不进行拦截`);
+      }
       return originalXHRSend.apply(this, args);
     }
     
@@ -322,9 +413,9 @@
           if (xhr.status === 200) {
             const arexRecordId = xhr.getResponseHeader('arex-record-id');
             
-            if (DEBUG_MODE) {
-              console.log(`【AREX-EXACTOR】[AREX调试] XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
-            }
+            // if (DEBUG_MODE) {
+              // console.log(`【AREX-EXACTOR】[AREX调试] XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
+            // }
             
             // 仅当有arexRecordId时才进行进一步处理
             if (arexRecordId) {
@@ -348,14 +439,13 @@
               // 检查是否为重复请求
               const isDuplicate = await checkDuplicate(requestSig, responseSig);
               if (isDuplicate) {
-                if (DEBUG_MODE) {
-                  console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
-                }
+                console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
                 return;
               }
-              
+
               // 提取接口名称
               const apiName = extractApiName(url);
+              console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
               
               // 创建记录
               const record = {
@@ -371,9 +461,6 @@
               // 发送记录
               sendRecord(record);
               
-              if (DEBUG_MODE) {
-                console.log(`【AREX-EXACTOR】[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
-              }
             }
           }
         } catch (e) {
