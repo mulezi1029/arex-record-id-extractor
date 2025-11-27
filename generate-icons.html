@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>生成图标</title>
+</head>
+<body>
+  <h1>图标生成工具</h1>
+  <p>点击下面的按钮生成图标文件，然后右键保存图片。</p>
+  
+  <canvas id="canvas16" width="16" height="16"></canvas>
+  <a id="download16" download="icon16.png">下载 16x16</a><br><br>
+  
+  <canvas id="canvas48" width="48" height="48"></canvas>
+  <a id="download48" download="icon48.png">下载 48x48</a><br><br>
+  
+  <canvas id="canvas128" width="128" height="128"></canvas>
+  <a id="download128" download="icon128.png">下载 128x128</a>
+  
+  <script>
+    function generateIcon(canvasId, size) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      
+      // 绘制渐变背景
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#667eea');
+      gradient.addColorStop(1, '#764ba2');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+      
+      // 绘制圆角
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.beginPath();
+      const radius = size * 0.1875; // 24/128
+      ctx.moveTo(radius, 0);
+      ctx.lineTo(size - radius, 0);
+      ctx.quadraticCurveTo(size, 0, size, radius);
+      ctx.lineTo(size, size - radius);
+      ctx.quadraticCurveTo(size, size, size - radius, size);
+      ctx.lineTo(radius, size);
+      ctx.quadraticCurveTo(0, size, 0, size - radius);
+      ctx.lineTo(0, radius);
+      ctx.quadraticCurveTo(0, 0, radius, 0);
+      ctx.closePath();
+      ctx.fill();
+      
+      // 绘制字母 AR
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'white';
+      // 根据尺寸调整字体大小，小尺寸使用更小的字体
+      const fontSize = size <= 16 ? size * 0.5 : size * 0.5;
+      ctx.font = `bold ${fontSize}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('AR', size / 2, size / 2);
+      
+      // 创建下载链接
+      canvas.toBlob((blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.getElementById(`download${size}`);
+        link.href = url;
+        link.style.display = 'inline-block';
+        link.style.marginLeft = '10px';
+      });
+    }
+    
+    generateIcon('canvas16', 16);
+    generateIcon('canvas48', 48);
+    generateIcon('canvas128', 128);
+  </script>
+</body>
+</html>
+

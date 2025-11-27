@@ -1,0 +1,70 @@
+/**
+ * 后台服务脚本：管理数据存储和跨标签页通信
+ */
+
+// 存储收集到的数据
+let recordData = [];
+let seenRequests = new Set();
+
+// 初始化：从存储中加载数据
+chrome.storage.local.get(['recordData', 'seenRequests'], (result) => {
+  if (result.recordData) {
+    recordData = result.recordData;
+  }
+  if (result.seenRequests) {
+    seenRequests = new Set(result.seenRequests);
+  }
+});
+
+// 保存数据到存储
+function saveData() {
+  chrome.storage.local.set({
+    recordData: recordData,
+    seenRequests: Array.from(seenRequests)
+  });
+}
+
+// 监听来自 content script 的消息
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'addRecord') {
+    const { record } = request;
+    recordData.push(record);
+    saveData();
+    
+    // 通知所有标签页更新
+    chrome.runtime.sendMessage({ action: 'dataUpdated', count: recordData.length });
+    sendResponse({ success: true });
+  } else if (request.action === 'getData') {
+    sendResponse({ data: recordData, seenCount: seenRequests.size });
+  } else if (request.action === 'clearData') {
+    recordData = [];
+    seenRequests.clear();
+    saveData();
+    sendResponse({ success: true });
+  } else if (request.action === 'checkDuplicate') {
+    const { requestSig, responseSig } = request;
+    const combinedSig = `${requestSig}||${responseSig}`;
+    const isDuplicate = seenRequests.has(combinedSig);
+    if (!isDuplicate) {
+      seenRequests.add(combinedSig);
+      saveData();
+    }
+    sendResponse({ isDuplicate });
+  } else if (request.action === 'getStats') {
+    const uniqueIds = new Set(recordData.map(r => r.arexRecordId));
+    sendResponse({
+      totalRecords: recordData.length,
+      seenRequests: seenRequests.size,
+      uniqueIds: uniqueIds.size,
+      recentRecords: recordData.slice(-5)
+    });
+  }
+  
+  return true; // 保持消息通道开放
+});
+
+// 监听扩展安装
+chrome.runtime.onInstalled.addListener(() => {
+  console.log('AREX Record ID 提取器已安装');
+});
+

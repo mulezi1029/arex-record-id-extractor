@@ -1,0 +1,363 @@
+/**
+ * 注入脚本：注入到页面的主世界，拦截 fetch 和 XMLHttpRequest
+ * 这个脚本运行在页面的主世界中，可以修改页面的全局对象
+ */
+
+(function() {
+  'use strict';
+  
+  // 防止重复注入
+  if (window.__arexInjected) {
+    return;
+  }
+  window.__arexInjected = true;
+  
+  // 调试模式 - 已关闭以提高性能
+  const DEBUG_MODE = false;
+  
+  // 拦截器状态（默认开启）
+  let interceptorEnabled = true;
+  
+  // 从 storage 加载拦截器状态
+  function loadInterceptorStatus() {
+    // 通过 content script 获取状态
+    window.dispatchEvent(new CustomEvent('__arexMessage', {
+      detail: { action: 'getStatus' }
+    }));
+  }
+  
+  // 监听状态更新
+  window.addEventListener('__arexStatusUpdate', function(event) {
+    interceptorEnabled = event.detail.enabled !== false;
+    console.log(`[AREX注入] 拦截器状态已更新: ${interceptorEnabled ? '✅ 开启' : '❌ 关闭'}`);
+  });
+  
+  // 初始化时获取状态
+  setTimeout(() => {
+    loadInterceptorStatus();
+  }, 100);
+  
+  // 本地缓存，减少消息传递次数
+  const localSeenRequests = new Set();
+  const MAX_LOCAL_CACHE_SIZE = 1000;
+  
+  // 生成请求签名（优化版本）
+  function generateRequestSignature(url, requestBody) {
+    // 只使用URL的关键部分来生成签名，避免处理大型请求体
+    try {
+      const urlObj = new URL(url, window.location.origin);
+      // 只使用路径和查询参数的哈希值，不包含完整内容
+      const pathHash = urlObj.pathname + urlObj.search;
+      // 使用简单的哈希算法代替完整字符串比较
+      let hash = 0;
+      for (let i = 0; i < pathHash.length; i++) {
+        const char = pathHash.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash; // 转换为32位整数
+      }
+      return `req_${hash}`;
+    } catch (e) {
+      return `req_${url.substring(0, 200)}`; // 仅使用URL的前200个字符
+    }
+  }
+  
+  // 生成响应签名（优化版本）
+  function generateResponseSignature(responseBody) {
+    // 简化响应签名生成，避免处理大型响应体
+    if (!responseBody) return 'empty';
+    
+    try {
+      // 只获取响应体的大小和类型信息，不处理具体内容
+      if (typeof responseBody === 'string') {
+        return `res_${responseBody.length}`;
+      } else {
+        return `res_${typeof responseBody}`;
+      }
+    } catch (e) {
+      return 'res_error';
+    }
+  }
+  
+  // 发送消息到 content script（通过自定义事件）
+  function sendToContentScript(action, data) {
+    window.dispatchEvent(new CustomEvent('__arexMessage', {
+      detail: { action, data }
+    }));
+  }
+  
+  // 检查是否为重复请求（优化版本）
+  async function checkDuplicate(requestSig, responseSig) {
+    const combinedSig = `${requestSig}||${responseSig}`;
+    
+    // 首先检查本地缓存
+    if (localSeenRequests.has(combinedSig)) {
+      return true;
+    }
+    
+    try {
+      // 仅当本地缓存未命中时才发送消息到background
+      return new Promise((resolve) => {
+        const id = Math.random().toString(36).substring(2, 10); // 更短的ID
+        const handler = (e) => {
+          if (e.detail && e.detail.id === id) {
+            window.removeEventListener('__arexResponse', handler);
+            const isDuplicate = e.detail.isDuplicate || false;
+            
+            // 更新本地缓存
+            if (!isDuplicate) {
+              if (localSeenRequests.size >= MAX_LOCAL_CACHE_SIZE) {
+                // 简单的LRU缓存清理策略
+                const firstKey = localSeenRequests.keys().next().value;
+                localSeenRequests.delete(firstKey);
+              }
+              localSeenRequests.add(combinedSig);
+            }
+            
+            resolve(isDuplicate);
+          }
+        };
+        
+        window.addEventListener('__arexResponse', handler);
+        sendToContentScript('checkDuplicate', { id, requestSig, responseSig });
+        
+        // 缩短超时时间
+        setTimeout(() => {
+          window.removeEventListener('__arexResponse', handler);
+          // 超时情况下，认为不是重复请求并添加到本地缓存
+          localSeenRequests.add(combinedSig);
+          resolve(false);
+        }, 200); // 缩短超时时间从1000ms到200ms
+      });
+    } catch (e) {
+      if (DEBUG_MODE) {
+        console.error('[AREX优化] 重复检查出错:', e);
+      }
+      // 出错时默认不是重复请求
+      return false;
+    }
+  }
+  
+  // 提取接口名称（优化版本）
+  function extractApiName(url) {
+    if (!url || typeof url !== 'string') {
+      return '';
+    }
+    
+    try {
+      // 简化URL解析逻辑，只提取路径部分
+      let path = '';
+      
+      // 检查是否为完整URL
+      if (url.startsWith('http://') || url.startsWith('https://')) {
+        try {
+          const urlObj = new URL(url);
+          path = urlObj.pathname + urlObj.search;
+        } catch (e) {
+          // 如果解析失败，使用简单的正则表达式
+          const match = url.match(/https?:\/\/[^\/?#]+(\/[^?#]*)(\?[^#]*)?/);
+          if (match) {
+            path = (match[1] || '') + (match[2] || '');
+          }
+        }
+      } else if (url.startsWith('/')) {
+        // 相对路径
+        path = url.split('#')[0];
+      } else if (url.includes('/')) {
+        // 可能是相对路径但没有前导斜杠
+        path = url.split('#')[0];
+      } else if (url.startsWith('?')) {
+        // 只有查询参数
+        path = url.split('#')[0];
+      }
+      
+      // 清理路径
+      return path.replace(/^\/+|\/+$/g, '');
+    } catch (e) {
+      // 发生错误时简单返回空字符串
+      return '';
+    }
+  }
+  
+  // 发送记录
+  function sendRecord(record) {
+    sendToContentScript('addRecord', { record });
+  }
+  
+  // 拦截 fetch
+  const originalFetch = window.fetch;
+  window.fetch = function(...args) {
+    // 如果拦截器已关闭，直接调用原始 fetch
+    if (!interceptorEnabled) {
+      return originalFetch.apply(this, args);
+    }
+    
+    const url = args[0];
+    const options = args[1] || {};
+    const method = options.method || 'GET';
+    
+    if (DEBUG_MODE) {
+      console.log(`[AREX调试] 拦截到 fetch ${method} 请求: ${url}`);
+    }
+    
+    return originalFetch.apply(this, args)
+      .then(async response => {
+        // 只检查状态码为200且有arex-record-id的响应
+        if (response.status === 200) {
+          const arexRecordId = response.headers.get('arex-record-id');
+          
+          // 仅当有arexRecordId时才进行进一步处理
+          if (arexRecordId) {
+            // 避免处理大型响应体，只获取content-type信息
+            const contentType = response.headers.get('content-type') || '';
+            
+            // 生成轻量级的请求和响应签名
+            const requestSig = generateRequestSignature(url, null); // 不使用请求体生成签名
+            const responseSig = `type_${contentType.substring(0, 50)}`; // 只使用content-type作为响应签名
+            
+            // 检查是否为重复请求
+            const isDuplicate = await checkDuplicate(requestSig, responseSig);
+            if (isDuplicate) {
+              if (DEBUG_MODE) {
+                console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+              }
+              return response;
+            }
+            
+            // 提取接口名称
+            const apiName = extractApiName(url);
+            
+            // 创建记录
+            const record = {
+              timestamp: new Date().toISOString(),
+              url: url,
+              method: method,
+              arexRecordId: arexRecordId,
+              apiName: apiName,
+              status: response.status,
+              statusText: response.statusText
+            };
+            
+            // 发送记录
+            sendRecord(record);
+            
+            if (DEBUG_MODE) {
+              console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+            }
+          }
+        }
+        
+        return response;
+      })
+      .catch(error => {
+        if (DEBUG_MODE) {
+          console.error('[AREX错误] Fetch请求失败:', error);
+        }
+        throw error;
+      });
+  };
+  
+  // 拦截 XMLHttpRequest
+  const originalXHROpen = XMLHttpRequest.prototype.open;
+  const originalXHRSend = XMLHttpRequest.prototype.send;
+  const originalXHRSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader;
+  
+  XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+    this._method = method;
+    this._url = url;
+    this._requestHeaders = {};
+    return originalXHROpen.apply(this, [method, url, ...rest]);
+  };
+  
+  XMLHttpRequest.prototype.setRequestHeader = function(name, value) {
+    if (!this._requestHeaders) {
+      this._requestHeaders = {};
+    }
+    this._requestHeaders[name] = value;
+    return originalXHRSetRequestHeader.apply(this, [name, value]);
+  };
+  
+  XMLHttpRequest.prototype.send = function(...args) {
+    const xhr = this;
+    const method = xhr._method || 'GET';
+    const url = xhr._url || '';
+    
+    // 如果拦截器已关闭，直接调用原始 send
+    if (!interceptorEnabled) {
+      return originalXHRSend.apply(this, args);
+    }
+    
+    // 避免为同一个XHR多次添加事件监听器
+    if (!xhr._arexProcessed) {
+      xhr._arexProcessed = true;
+      
+      if (DEBUG_MODE) {
+        console.log(`[AREX调试] 拦截到 XHR ${method} 请求: ${url}`);
+      }
+      
+      xhr.addEventListener('load', async function() {
+        try {
+          // 只检查状态码为200且有arex-record-id的响应
+          if (xhr.status === 200) {
+            const arexRecordId = xhr.getResponseHeader('arex-record-id');
+            
+            if (DEBUG_MODE) {
+              console.log(`[AREX调试] XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
+            }
+            
+            // 仅当有arexRecordId时才进行进一步处理
+            if (arexRecordId) {
+              // 避免处理大型响应体，只获取content-type信息
+              const contentType = xhr.getResponseHeader('content-type') || '';
+              
+              // 生成轻量级的请求和响应签名
+              const requestSig = generateRequestSignature(url, null); // 不使用请求体生成签名
+              const responseSig = `type_${contentType.substring(0, 50)}`; // 只使用content-type作为响应签名
+              
+              // 检查是否为重复请求
+              const isDuplicate = await checkDuplicate(requestSig, responseSig);
+              if (isDuplicate) {
+                if (DEBUG_MODE) {
+                  console.log(`[跳过] ${method} ${url} - arex-record-id: ${arexRecordId} (重复请求)`);
+                }
+                return;
+              }
+              
+              // 提取接口名称
+              const apiName = extractApiName(url);
+              
+              // 创建记录
+              const record = {
+                timestamp: new Date().toISOString(),
+                url: url,
+                method: method,
+                arexRecordId: arexRecordId,
+                apiName: apiName,
+                status: xhr.status,
+                statusText: xhr.statusText
+              };
+              
+              // 发送记录
+              sendRecord(record);
+              
+              if (DEBUG_MODE) {
+                console.log(`[捕获] ${method} ${url} - arex-record-id: ${arexRecordId} - 接口: ${apiName}`);
+              }
+            }
+          }
+        } catch (e) {
+          if (DEBUG_MODE) {
+            console.error('[AREX错误] 读取XHR响应头失败:', e);
+          }
+        }
+      });
+    }
+    
+    return originalXHRSend.apply(this, args);
+  };
+  
+  if (DEBUG_MODE) {
+    console.log('[AREX注入] 拦截器已注入到主世界');
+    console.log('[AREX验证] fetch 拦截:', window.fetch !== originalFetch ? '✅ 已生效' : '❌ 失败');
+    console.log('[AREX验证] XMLHttpRequest 拦截:', XMLHttpRequest.prototype.send !== originalXHRSend ? '✅ 已生效' : '❌ 失败');
+  }
+})();
