@@ -117,21 +117,19 @@
   
   // 检查请求是否在白名单中
   function isInWhitelist(url, method = '') {
-    // 如果白名单为空，默认捕获所有请求（返回true）
+    // 如果白名单为空，默认捕获所有请求
     if (!whitelist || whitelist.length === 0) {
       return true;
     }
+    
     // 检查是否匹配任何白名单规则
     for (const item of whitelist) {
       const { pattern, type } = item;
-      // console.log("🚀 ~ isInWhitelist ~ pattern:", pattern)
-      let res = false
       try {
         if (type === 'domain') {
           // 域名匹配：检查URL是否属于该域名（支持子域名）
           try {
             const urlObj = new URL(url, window.location.origin);
-            // console.log("🚀 ~ isInWhitelist ~ urlObj:", urlObj)
             const urlHostname = urlObj.origin;
             // 处理泛域名匹配（如 .example.com 匹配 example.com 和所有子域名）
             const domainToCheck = pattern.startsWith('.') ? pattern.slice(1) : pattern;
@@ -140,7 +138,7 @@
               if (DEBUG_MODE) {
                 console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern}`);
               }
-              res = true;
+              return true;
             }
           } catch (e) {
             // URL解析失败时回退到包含匹配
@@ -148,18 +146,17 @@
               if (DEBUG_MODE) {
                 console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern} (回退匹配)`);
               }
-              res = true;
+              return true;
             }
           }
         } else if (type === 'interface' || type === 'api') {
           // 接口名匹配：检查URL路径是否包含该接口名
           const apiName = extractApiName(url);
-          // console.log("🚀 ~ isInWhitelist ~ apiName:", apiName)
           if (apiName.startsWith(pattern)) {
             if (DEBUG_MODE) {
               console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配接口白名单 ${pattern}`);
             }
-            res = true;
+            return true;
           }
         } else if (type === 'method' && method) {
           // 方法匹配：检查HTTP方法是否匹配（不区分大小写）
@@ -167,13 +164,8 @@
             if (DEBUG_MODE) {
               console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配方法白名单 ${pattern}`);
             }
-            res = true;
+            return true;
           }
-        }
-        // 检查是否匹配任何白名单规则
-        // console.log("🚀 ~ isInWhitelist ~ res:", res)
-        if (res) {
-          return true;
         }
       } catch (e) {
         if (DEBUG_MODE) {

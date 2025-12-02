@@ -292,11 +292,11 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // 清空数据
   clearDataBtn.addEventListener('click', () => {
-    // if (confirm('确定要清空所有数据吗？此操作不可恢复。')) {
+    if (confirm('确定要清空所有数据吗？此操作不可恢复。')) {
       chrome.runtime.sendMessage({ action: 'clearData' }, () => {
         loadStats();
       });
-    // }
+    }
   });
   
   // 加载拦截器状态
