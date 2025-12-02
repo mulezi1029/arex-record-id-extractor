@@ -24,7 +24,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const whitelistType = document.getElementById('whitelist-type');
   const addWhitelistBtn = document.getElementById('add-whitelist');
   const whitelistList = document.getElementById('whitelist-list');
-  const toggleWhitelistFilterBtn = document.getElementById('toggle-whitelist-filter');
   
   // 添加白名单设置按钮
   const whitelistSettingsBtn = document.createElement('button');
@@ -58,13 +57,6 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         displayWhitelist([]);
       }
-      
-      // 更新白名单过滤状态
-      if (response && response.whitelistEnabled !== undefined) {
-        updateWhitelistFilterButton(response.whitelistEnabled);
-      } else {
-        updateWhitelistFilterButton(false);
-      }
     });
   }
   
@@ -73,15 +65,21 @@ document.addEventListener('DOMContentLoaded', () => {
     whitelistList.innerHTML = '';
     
     if (whitelist.length === 0) {
-      whitelistList.innerHTML = '<div style="text-align: center; color: #999; font-size: 12px;">暂无白名单项目</div>';
+      whitelistList.innerHTML = '<div style="text-align: center; color: #999; font-size: 12px;">暂无白名单项目，当前默认捕获所有请求</div>';
       return;
     }
+    
+    // 添加白名单状态提示
+    const statusInfo = document.createElement('div');
+    statusInfo.className = 'whitelist-status';
+    statusInfo.innerHTML = '<div style="text-align: center; color: #666; font-size: 12px; margin-bottom: 10px;">当前仅捕获白名单中的请求</div>';
+    whitelistList.appendChild(statusInfo);
     
     whitelist.forEach((item, index) => {
       const whitelistItem = document.createElement('div');
       whitelistItem.className = 'whitelist-item';
       
-      const typeText = item.type === 'domain' ? '域名' : '接口';
+      const typeText = item.type === 'domain' ? '域名' : (item.type === 'api' ? '接口' : '方法');
       
       whitelistItem.innerHTML = `
         <span class="whitelist-item-type ${item.type === 'api' ? 'api' : ''}">${typeText}</span>
@@ -134,31 +132,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   
-  // 切换白名单过滤状态
-  function toggleWhitelistFilter() {
-    chrome.runtime.sendMessage({ action: 'toggleWhitelistFilter' }, (response) => {
-      if (response && response.enabled !== undefined) {
-        updateWhitelistFilterButton(response.enabled);
-      }
-    });
-  }
-  
-  // 更新白名单过滤按钮显示
-  function updateWhitelistFilterButton(enabled) {
-    if (enabled) {
-      toggleWhitelistFilterBtn.textContent = '禁用白名单过滤';
-      toggleWhitelistFilterBtn.classList.add('btn-danger');
-      toggleWhitelistFilterBtn.classList.remove('btn-secondary');
-    } else {
-      toggleWhitelistFilterBtn.textContent = '启用白名单过滤';
-      toggleWhitelistFilterBtn.classList.add('btn-secondary');
-      toggleWhitelistFilterBtn.classList.remove('btn-danger');
-    }
-  }
-  
   // 添加事件监听器
   addWhitelistBtn.addEventListener('click', addWhitelistItem);
-  toggleWhitelistFilterBtn.addEventListener('click', toggleWhitelistFilter);
   
   // 支持按Enter键添加白名单
   whitelistInput.addEventListener('keypress', (e) => {

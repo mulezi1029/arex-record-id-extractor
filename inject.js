@@ -16,10 +16,9 @@
   const DEBUG_MODE = false;
   
   // 拦截器状态（默认开启）
-  let interceptorEnabled = true;
+  let interceptorEnabled = false;
   
   // 白名单状态
-  let whitelistEnabled = false;
   let whitelist = [];
   
   // 从 storage 加载拦截器状态
@@ -48,10 +47,9 @@
   
   // 监听白名单状态更新
   window.addEventListener('__arexWhitelistUpdate', function(event) {
-    whitelistEnabled = event.detail.enabled !== false;
     whitelist = event.detail.whitelist || [];
     // if (DEBUG_MODE) {
-      console.log(`【AREX-EXACTOR】[AREX注入] 白名单状态已更新: 启用=${whitelistEnabled}, 项目数=${whitelist.length}`);
+      console.log(`【AREX-EXACTOR】[AREX注入] 白名单状态已更新: 项目数=${whitelist.length}`);
     // }
   });
   
@@ -67,7 +65,7 @@
   setTimeout(() => {
     loadInterceptorStatus();
     loadWhitelistStatus();
-  }, 100);
+  }, 500);
   
   // 本地缓存，减少消息传递次数
   const localSeenRequests = new Set();
@@ -118,39 +116,64 @@
   }
   
   // 检查请求是否在白名单中
-  function isInWhitelist(url) {
-    // 如果白名单功能未启用，直接返回true表示允许所有请求
-    if (!whitelistEnabled) {
-      return true;
-    }
-    
-    // 如果白名单为空，直接返回true
+  function isInWhitelist(url, method = '') {
+    // 如果白名单为空，默认捕获所有请求（返回true）
     if (!whitelist || whitelist.length === 0) {
       return true;
     }
-    
     // 检查是否匹配任何白名单规则
     for (const item of whitelist) {
       const { pattern, type } = item;
-      
+      // console.log("🚀 ~ isInWhitelist ~ pattern:", pattern)
+      let res = false
       try {
         if (type === 'domain') {
-          // 域名匹配：检查URL是否包含该域名
-          if (url.includes(pattern)) {
-            if (DEBUG_MODE) {
-              console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern}`);
+          // 域名匹配：检查URL是否属于该域名（支持子域名）
+          try {
+            const urlObj = new URL(url, window.location.origin);
+            // console.log("🚀 ~ isInWhitelist ~ urlObj:", urlObj)
+            const urlHostname = urlObj.origin;
+            // 处理泛域名匹配（如 .example.com 匹配 example.com 和所有子域名）
+            const domainToCheck = pattern.startsWith('.') ? pattern.slice(1) : pattern;
+            // 精确匹配或子域名匹配
+            if (urlHostname === domainToCheck || urlHostname.endsWith(`.${domainToCheck}`)) {
+              if (DEBUG_MODE) {
+                console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern}`);
+              }
+              res = true;
             }
-            return true;
+          } catch (e) {
+            // URL解析失败时回退到包含匹配
+            if (url.includes(pattern)) {
+              if (DEBUG_MODE) {
+                console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配域名白名单 ${pattern} (回退匹配)`);
+              }
+              res = true;
+            }
           }
-        } else if (type === 'api') {
+        } else if (type === 'interface' || type === 'api') {
           // 接口名匹配：检查URL路径是否包含该接口名
           const apiName = extractApiName(url);
-          if (apiName.includes(pattern)) {
+          // console.log("🚀 ~ isInWhitelist ~ apiName:", apiName)
+          if (apiName.startsWith(pattern)) {
             if (DEBUG_MODE) {
               console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配接口白名单 ${pattern}`);
             }
-            return true;
+            res = true;
           }
+        } else if (type === 'method' && method) {
+          // 方法匹配：检查HTTP方法是否匹配（不区分大小写）
+          if (method.toLowerCase() === pattern.toLowerCase()) {
+            if (DEBUG_MODE) {
+              console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配方法白名单 ${pattern}`);
+            }
+            res = true;
+          }
+        }
+        // 检查是否匹配任何白名单规则
+        // console.log("🚀 ~ isInWhitelist ~ res:", res)
+        if (res) {
+          return true;
         }
       } catch (e) {
         if (DEBUG_MODE) {
@@ -227,33 +250,16 @@
     }
     
     try {
-      // 简化URL解析逻辑，只提取路径部分
-      let path = '';
-      
-      // 检查是否为完整URL
-      if (url.startsWith('http://') || url.startsWith('https://')) {
-        try {
-          const urlObj = new URL(url);
-          path = urlObj.pathname + urlObj.search;
-        } catch (e) {
-          // 如果解析失败，使用简单的正则表达式
-          const match = url.match(/https?:\/\/[^\/?#]+(\/[^?#]*)(\?[^#]*)?/);
-          if (match) {
-            path = (match[1] || '') + (match[2] || '');
-          }
-        }
-      } else if (url.startsWith('/')) {
-        // 相对路径
-        path = url.split('#')[0];
-      } else if (url.includes('/')) {
-        // 可能是相对路径但没有前导斜杠
-        path = url.split('#')[0];
-      } else if (url.startsWith('?')) {
-        // 只有查询参数
-        path = url.split('#')[0];
+      // 使用URL构造函数统一解析URL，自动处理完整URL和相对路径
+      const urlObj = new URL(url, window.location.origin);
+      // 提取路径和查询参数部分
+      let path = urlObj.pathname + urlObj.search;
+      // 移除URL中的哈希部分
+      const hashIndex = path.indexOf('#');
+      if (hashIndex !== -1) {
+        path = path.substring(0, hashIndex);
       }
-      
-      // 清理路径
+      // 清理路径首尾的斜杠
       return path.replace(/^\/+|\/+$/g, '');
     } catch (e) {
       // 发生错误时简单返回空字符串
@@ -264,7 +270,7 @@
   // 发送记录
   function sendRecord(record) {
     // 在发送记录前检查是否在白名单中
-    if (isInWhitelist(record.url)) {
+    if (isInWhitelist(record.url, record.method)) {
       sendToContentScript('addRecord', { record });
     }
   }
@@ -282,7 +288,7 @@
     const method = options.method || 'GET';
 
     // 如果请求不在白名单中，不进行拦截处理
-    if (!isInWhitelist(url)) {
+    if (!isInWhitelist(url, method)) {
       if (DEBUG_MODE) {
         console.log(`【AREX-EXACTOR】[白名单] fetch ${method} 请求 ${url} 不在白名单中，不进行拦截`);
       }
@@ -397,7 +403,7 @@
     }
 
     // 如果请求不在白名单中，不进行拦截处理
-    if (!isInWhitelist(url)) {
+    if (!isInWhitelist(url, method)) {
       if (DEBUG_MODE) {
         console.log(`【AREX-EXACTOR】[白名单] XHR ${method} 请求 ${url} 不在白名单中，不进行拦截`);
       }

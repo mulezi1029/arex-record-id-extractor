@@ -8,10 +8,9 @@ let seenRequests = new Set();
 
 // 存储白名单数据
 let whitelist = [];
-let whitelistEnabled = false;
 
 // 初始化：从存储中加载数据
-chrome.storage.local.get(['recordData', 'seenRequests', 'whitelist', 'whitelistEnabled'], (result) => {
+chrome.storage.local.get(['recordData', 'seenRequests', 'whitelist'], (result) => {
   if (result.recordData) {
     recordData = result.recordData;
   }
@@ -21,9 +20,6 @@ chrome.storage.local.get(['recordData', 'seenRequests', 'whitelist', 'whitelistE
   if (result.whitelist) {
     whitelist = result.whitelist;
   }
-  if (result.whitelistEnabled !== undefined) {
-    whitelistEnabled = result.whitelistEnabled;
-  }
 });
 
 // 保存数据到存储
@@ -31,8 +27,7 @@ function saveData() {
   chrome.storage.local.set({
     recordData: recordData,
     seenRequests: Array.from(seenRequests),
-    whitelist: whitelist,
-    whitelistEnabled: whitelistEnabled
+    whitelist: whitelist
   });
 }
 
@@ -82,47 +77,77 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     });
   } else if (request.action === 'getWhitelist') {
     sendResponse({
-      whitelist: whitelist,
-      whitelistEnabled: whitelistEnabled
+      whitelist: whitelist
     });
   } else if (request.action === 'addWhitelistItem') {
     const { item } = request;
     whitelist.push(item);
     saveData();
+    
+    // 通知所有标签页更新白名单状态
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach(tab => {
+        chrome.tabs.sendMessage(tab.id, {
+          action: 'updateWhitelistStatus',
+          whitelist: whitelist
+        }).catch(() => {
+          // 忽略错误（某些标签页可能无法接收消息）
+        });
+      });
+    });
+    
     sendResponse({ success: true });
   } else if (request.action === 'removeWhitelistItem') {
     const { index } = request;
     if (index >= 0 && index < whitelist.length) {
       whitelist.splice(index, 1);
       saveData();
+      
+      // 通知所有标签页更新白名单状态
+      chrome.tabs.query({}, (tabs) => {
+        tabs.forEach(tab => {
+          chrome.tabs.sendMessage(tab.id, {
+            action: 'updateWhitelistStatus',
+            whitelist: whitelist
+          }).catch(() => {
+            // 忽略错误（某些标签页可能无法接收消息）
+          });
+        });
+      });
+      
       sendResponse({ success: true });
     } else {
       sendResponse({ success: false });
     }
-  } else if (request.action === 'toggleWhitelistFilter') {
-    whitelistEnabled = !whitelistEnabled;
-    saveData();
-    sendResponse({ enabled: whitelistEnabled });
-    
-    // 通知所有标签页更新白名单过滤状态
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach(tab => {
-        try {
-          chrome.tabs.sendMessage(tab.id, { 
-            action: 'updateWhitelistFilter', 
-            enabled: whitelistEnabled,
-            whitelist: whitelist
-          });
-        } catch (e) {
-          // 忽略无法发送消息的标签页
-        }
-      });
-    });
   } else if (request.action === 'getWhitelistStatus') {
     sendResponse({ 
-      enabled: whitelistEnabled, 
       whitelist: whitelist 
     });
+  } else if (request.action === 'checkWhitelist') {
+    const { type, value } = request;
+    let isInWhitelist = false;
+    
+    if (type === 'domain') {
+      // 域名白名单逻辑
+      isInWhitelist = whitelist.some(item => 
+        item.type === 'domain' && 
+        (item.value === value || value.includes(item.value))
+      );
+    } else if (type === 'method') {
+      // 方法白名单逻辑
+      isInWhitelist = whitelist.some(item => 
+        item.type === 'method' && 
+        item.value.toLowerCase() === value.toLowerCase()
+      );
+    } else if (type === 'interface') {
+      // 接口白名单逻辑
+      isInWhitelist = whitelist.some(item => 
+        item.type === 'interface' && 
+        (item.value === value || value.includes(item.value))
+      );
+    }
+    
+    sendResponse({ isInWhitelist });
   } else if (request.action === 'checkInjectionStatus') {
     // 使用scripting API检查注入状态
     if (sender.tab && sender.tab.id) {

@@ -111,7 +111,6 @@
         if (!chrome.runtime.lastError && response) {
           window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
             detail: {
-              enabled: response.enabled,
               whitelist: response.whitelist
             }
           }));
@@ -136,7 +135,14 @@
       // 通知主世界更新白名单过滤状态
       window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
         detail: {
-          enabled: request.enabled,
+          whitelist: request.whitelist
+        }
+      }));
+      sendResponse({ success: true });
+    } else if (request.action === 'updateWhitelistStatus') {
+      // 通知主世界更新白名单状态
+      window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
+        detail: {
           whitelist: request.whitelist
         }
       }));
