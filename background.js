@@ -126,7 +126,6 @@ function saveData() {
 // 监听来自 content script 的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // 使用 setTimeout 确保异步处理不会导致消息通道关闭
-  setTimeout(() => {
     if (request.action === 'addRecord') {
       const { record } = request;
       
@@ -337,7 +336,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       console.log('✅️【AREX-EXACTOR】[Background] 接收到脚本注入完成通知');
       sendResponse({ success: true });
     }
-  }, 0);
   
   // 必须返回true以保持异步消息通道开放
   return true;

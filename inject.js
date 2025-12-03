@@ -1,5 +1,6 @@
 /**
  * inject.js：注入到页面的主世界，拦截网页的 fetch 和 XMLHttpRequest
+ * 代码运行在主世界
  */
 
 (function() {
