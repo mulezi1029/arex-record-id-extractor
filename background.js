@@ -283,7 +283,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       try {
         chrome.scripting.executeScript({
           target: { tabId: sender.tab.id },
-          files: ['inject.js']
+          files: ['inject.js'],
+          world: 'MAIN'
         }, () => {
           if (chrome.runtime.lastError) {
             console.error('【AREX-EXACTOR】[Background] 备用注入方法执行失败:', chrome.runtime.lastError.message);

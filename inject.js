@@ -1,6 +1,5 @@
 /**
- * 注入脚本：注入到页面的主世界，拦截 fetch 和 XMLHttpRequest
- * 这个脚本运行在页面的主世界中，可以修改页面的全局对象
+ * inject.js：注入到页面的主世界，拦截网页的 fetch 和 XMLHttpRequest
  */
 
 (function() {

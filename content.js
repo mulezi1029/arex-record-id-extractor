@@ -1,11 +1,15 @@
 /**
- * 内容脚本：负责将拦截脚本注入到主世界，并处理消息传递
+ * 内容脚本：内容脚本的注入方式为静态声明的，在 manifest.json 中配置为 run_at: "document_start"
+ * 作用：负责将 inject.js 脚本注入到主世界，用于处理消息传递和状态更新。
+ * - content.js 运行在 隔离世界 ，负责管理扩展逻辑
+ * - content.js 将 inject.js 注入到 主世界
+ * - inject.js 在 主世界 中拦截fetch和XMLHttpRequest请求
  */
 
 (function() {
   'use strict';
   
-  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本已加载');
+  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本已加载，开始注入拦截脚本');
   
   // 防重复注入标记
   let scriptInjected = false;
