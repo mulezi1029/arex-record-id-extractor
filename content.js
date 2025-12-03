@@ -9,81 +9,53 @@
 (function() {
   'use strict';
   
-  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本已加载，开始注入拦截脚本');
+  console.log('【AREX-EXACTOR】[AREX Content Script] 内容脚本已加载');
   
   // 防重复注入标记
   let scriptInjected = false;
   const MAX_INJECTION_ATTEMPTS = 3;
   let injectionAttemptCount = 0;
   
-  // 统一的脚本注入函数
+  // 统一的脚本注入函数 - 通过background中使用executeScript注入
   function injectScript() {
     // 检查是否已经注入或尝试次数过多
     if (scriptInjected || injectionAttemptCount >= MAX_INJECTION_ATTEMPTS) {
       return;
     }
-    
     injectionAttemptCount++;
-    
-    try {
-      // 使用 script 标签注入
-      const script = document.createElement('script');
-      script.src = chrome.runtime.getURL('inject.js');
-      script.setAttribute('data-arex-injected', 'true'); // 标记此脚本为AREX注入的
-      
-      script.onload = function() {
-        this.remove();
-        scriptInjected = true;
-        console.log('【AREX-EXACTOR】[AREX Content Script] ✅ 拦截脚本已注入到主世界');
-        
-        // 初始化时发送状态到主世界
-        sendInitialStatus();
-      };
-      
-      script.onerror = function() {
-        console.error('【AREX-EXACTOR】[AREX Content Script] ❌ 注入脚本失败，尝试备用方法');
-        this.remove();
-        // 备用方法：使用 scripting API
-        injectScriptFallback();
-      };
-      
-      // 尝试插入到 head 或 documentElement
-      const container = document.head || document.documentElement;
-      if (container) {
-        container.appendChild(script);
-      } else {
-        // 如果都不存在，等待一下再试
-        setTimeout(() => {
-          const container2 = document.head || document.documentElement;
-          if (container2) {
-            container2.appendChild(script);
-          } else {
-            console.error('【AREX-EXACTOR】[AREX Content Script] ❌ 无法找到插入点');
-            injectScriptFallback();
-          }
-        }, 10);
-      }
-    } catch (e) {
-      console.error('【AREX-EXACTOR】[AREX Content Script] 注入失败:', e);
-      injectScriptFallback();
-    }
-  }
   
-  // 备用注入方法：使用 scripting API
-  function injectScriptFallback() {
-    // 检查是否已经注入成功
-    if (scriptInjected) return;
-    
-    chrome.runtime.sendMessage({ action: 'injectScript' }, (response) => {
-      if (chrome.runtime.lastError) {
-        console.error('【AREX-EXACTOR】[AREX Content Script] 备用注入方法也失败:', chrome.runtime.lastError.message);
-      } else {
-        scriptInjected = true;
-        console.log('【AREX-EXACTOR】[AREX Content Script] ✅ 使用备用方法注入成功');
-        
-        // 初始化时发送状态到主世界
-        sendInitialStatus();
-      }
+    console.log('【AREX-EXACTOR】[AREX Content Script] 开始注入拦截脚本到主世界页面...');
+  
+    // 添加消息发送超时处理
+    let timeoutId;
+    const timeoutPromise = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error('注入脚本超时'));
+      }, 3000); // 3秒超时
+    });
+  
+    const messagePromise = new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action: 'injectScript' }, (response) => {
+        clearTimeout(timeoutId);
+        if (chrome.runtime.lastError) {
+          console.error('【AREX-EXACTOR】[AREX Content Script] 通过background注入失败:', chrome.runtime.lastError.message);
+          resolve(false);
+        } else if (response?.success) {
+          scriptInjected = true;
+          console.log('【AREX-EXACTOR】[AREX Content Script] ✅ 通过background注入成功');
+          // 初始化时发送状态到主世界
+          sendInitialStatus();
+          resolve(true);
+        } else {
+          console.error('【AREX-EXACTOR】[AREX Content Script] background注入返回失败状态');
+          resolve(false);
+        }
+      });
+    });
+  
+    // 使用Promise.race实现超时控制
+    Promise.race([messagePromise, timeoutPromise]).catch(error => {
+      console.error('【AREX-EXACTOR】[AREX Content Script] 注入脚本操作超时:', error);
     });
   }
   
@@ -97,38 +69,44 @@
           detail: { enabled }
         }));
         
-        // 通知background脚本注入完成
-        chrome.runtime.sendMessage({ action: 'scriptInjectionComplete' }, () => {
-          // 忽略错误，这只是一个可选的通知
-          if (chrome.runtime.lastError) {
-            console.log('【AREX-EXACTOR】[AREX Content Script] 发送注入完成通知失败:', chrome.runtime.lastError.message);
+        // 通知background脚本注入完成（添加错误处理）
+        safeSendMessage({
+          action: 'scriptInjectionComplete'
+        }, (response) => {
+          if (!chrome.runtime.lastError) {
+            console.log('【AREX-EXACTOR】[AREX Content Script] 收到background响应:', response);
           }
         });
       }, 100);
     });
   }
   
-  // 监听来自主世界的消息
+  // 安全的消息发送函数，包含错误处理
+  function safeSendMessage(message, callback = null) {
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (callback && !chrome.runtime.lastError) {
+          callback(response);
+        }
+        // 静默忽略错误，因为在某些情况下这是正常的
+      });
+    } catch (e) {
+      // 静默忽略异常，因为在某些情况下这是正常的
+    }
+  }
+  
+  // 修改监听来自主世界的消息处理
   window.addEventListener('__arexMessage', function(event) {
     const { action, data } = event.detail;
     
     if (action === 'checkDuplicate') {
       // 转发去重检查到 background
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         action: 'checkDuplicate',
         requestSig: data.requestSig,
         responseSig: data.responseSig
       }, (response) => {
-        if (chrome.runtime.lastError) {
-          console.error('【AREX-EXACTOR】[AREX Content Script] 检查去重失败:', chrome.runtime.lastError.message);
-          // 发送错误响应
-          window.dispatchEvent(new CustomEvent('__arexResponse', {
-            detail: {
-              id: data.id,
-              isDuplicate: false
-            }
-          }));
-        } else {
+        if (!chrome.runtime.lastError) {
           // 将结果发送回主世界
           window.dispatchEvent(new CustomEvent('__arexResponse', {
             detail: {
@@ -136,18 +114,23 @@
               isDuplicate: response?.isDuplicate || false
             }
           }));
+        } else {
+          // 发送错误响应
+          window.dispatchEvent(new CustomEvent('__arexResponse', {
+            detail: {
+              id: data.id,
+              isDuplicate: false
+            }
+          }));
         }
       });
     } else if (action === 'addRecord') {
       // 转发记录到 background
-      chrome.runtime.sendMessage({
+      safeSendMessage({
         action: 'addRecord',
         record: data.record
-      }, (response) => {
-        if (chrome.runtime.lastError) {
-          console.error('【AREX-EXACTOR】[AREX Content Script] 发送记录失败:', chrome.runtime.lastError.message);
-        }
       });
+      // 不需要响应处理
     } else if (action === 'getStatus') {
       // 主世界请求状态，从 storage 获取并返回
       chrome.storage.local.get(['interceptorEnabled'], (result) => {
@@ -158,7 +141,7 @@
       });
     } else if (action === 'getWhitelistStatus') {
       // 获取白名单状态
-      chrome.runtime.sendMessage({ action: 'getWhitelistStatus' }, (response) => {
+      safeSendMessage({ action: 'getWhitelistStatus' }, (response) => {
         if (!chrome.runtime.lastError && response) {
           window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
             detail: {
@@ -172,25 +155,29 @@
   
   // 监听来自 popup/background 的状态更新消息
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'updateInterceptorStatus') {
-      // 将状态更新发送到主世界
-      window.dispatchEvent(new CustomEvent('__arexStatusUpdate', {
-        detail: { enabled: request.enabled }
-      }));
-      sendResponse({ success: true });
-    } else if (request.action === 'clearLocalCache') {
-      // 将清空本地缓存的命令发送到主世界
-      window.dispatchEvent(new CustomEvent('__arexClearData', {}));
-      sendResponse({ success: true });
-    } else if (request.action === 'updateWhitelistStatus') {
-      // 通知主世界更新白名单状态
-      window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
-        detail: {
-          whitelist: request.whitelist
-        }
-      }));
-      sendResponse({ success: true });
-    }
+    // 使用setTimeout确保异步处理
+    setTimeout(() => {
+      if (request.action === 'updateInterceptorStatus') {
+        // 将状态更新发送到主世界
+        window.dispatchEvent(new CustomEvent('__arexStatusUpdate', {
+          detail: { enabled: request.enabled }
+        }));
+        sendResponse({ success: true });
+      } else if (request.action === 'clearLocalCache') {
+        // 将清空本地缓存的命令发送到主世界
+        window.dispatchEvent(new CustomEvent('__arexClearData', {}));
+        sendResponse({ success: true });
+      } else if (request.action === 'updateWhitelistStatus') {
+        // 通知主世界更新白名单状态
+        window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
+          detail: {
+            whitelist: request.whitelist
+          }
+        }));
+        sendResponse({ success: true });
+      }
+    }, 0);
+    
     return true;
   });
   
@@ -223,10 +210,10 @@
   function checkAndReinjectIfNeeded() {
     if (scriptInjected) return; // 如果已确认注入成功，不再检查
     
-    // 使用chrome.scripting.executeScript检查注入状态
+    // 通过background检查注入状态
     chrome.runtime.sendMessage({ action: 'checkInjectionStatus' }, (response) => {
       if (chrome.runtime.lastError) {
-        console.error('【AREX-EXACTOR】[AREX Content Script] 检查注入状态失败:', chrome.runtime.lastError.message);
+        console.error('【AREX-EXACTOR】[AREX Content Script] 通过background检查注入状态失败:', chrome.runtime.lastError.message);
       } else if (!response?.injected && injectionAttemptCount < MAX_INJECTION_ATTEMPTS) {
         console.log('【AREX-EXACTOR】[AREX Content Script] 检测到主世界未注入，尝试重新注入');
         injectScript();

@@ -125,219 +125,225 @@ function saveData() {
 
 // 监听来自 content script 的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === 'addRecord') {
-    const { record } = request;
-    
-    // 添加时间戳便于后续清理
-    if (!record.timestamp) {
-      record.timestamp = Date.now();
-    }
-    
-    recordData.push(record);
-    
-    // 检查并应用数据限制
-    enforceDataLimit();
-    
-    saveData();
-    
-    // 通知所有标签页更新
-    chrome.runtime.sendMessage({ action: 'dataUpdated', count: recordData.length });
-    sendResponse({ success: true });
-  } else if (request.action === 'getData') {
-    sendResponse({ data: recordData, seenCount: seenRequests.size });
-  } else if (request.action === 'clearData') {
-    recordData = [];
-    seenRequests.clear();
-    saveData();
-    // 发送消息到所有标签页，通知清空本地缓存
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach(tab => {
-        try {
-          chrome.tabs.sendMessage(tab.id, { action: 'clearLocalCache' });
-        } catch (e) {
-          // 忽略无法发送消息的标签页
-        }
-      });
-    });
-    sendResponse({ success: true });
-  } else if (request.action === 'checkDuplicate') {
-    const { requestSig, responseSig } = request;
-    const combinedSig = `${requestSig}||${responseSig}`;
-    const isDuplicate = seenRequests.has(combinedSig);
-    if (!isDuplicate) {
-      seenRequests.add(combinedSig);
+  // 使用 setTimeout 确保异步处理不会导致消息通道关闭
+  setTimeout(() => {
+    if (request.action === 'addRecord') {
+      const { record } = request;
+      
+      // 添加时间戳便于后续清理
+      if (!record.timestamp) {
+        record.timestamp = Date.now();
+      }
+      
+      recordData.push(record);
+      
+      // 检查并应用数据限制
+      enforceDataLimit();
+      
       saveData();
-    }
-    sendResponse({ isDuplicate });
-  } else if (request.action === 'getStats') {
-    const uniqueIds = new Set(recordData.map(r => r.arexRecordId));
-    sendResponse({
-      totalRecords: recordData.length,
-      seenRequests: seenRequests.size,
-      uniqueIds: uniqueIds.size,
-      recentRecords: recordData.slice(-5)
-    });
-  } else if (request.action === 'getWhitelist') {
-    sendResponse({
-      whitelist: whitelist
-    });
-  } else if (request.action === 'addWhitelistItem') {
-    const { item } = request;
-    whitelist.push(item);
-    saveData();
-    
-    // 通知所有标签页更新白名单状态
-    chrome.tabs.query({}, (tabs) => {
-      tabs.forEach(tab => {
-        chrome.tabs.sendMessage(tab.id, {
-          action: 'updateWhitelistStatus',
-          whitelist: whitelist
-        }).catch(() => {
-          // 忽略错误（某些标签页可能无法接收消息）
+      
+      // 通知所有标签页更新（添加错误处理）
+      try {
+        chrome.runtime.sendMessage({ action: 'dataUpdated', count: recordData.length });
+      } catch (e) {
+        // 静默忽略，因为有些标签页可能无法接收消息
+      }
+      sendResponse({ success: true });
+    } else if (request.action === 'getData') {
+      sendResponse({ data: recordData, seenCount: seenRequests.size });
+    } else if (request.action === 'clearData') {
+      recordData = [];
+      seenRequests.clear();
+      saveData();
+      // 发送消息到所有标签页，通知清空本地缓存
+      chrome.tabs.query({}, (tabs) => {
+        tabs.forEach(tab => {
+          try {
+            chrome.tabs.sendMessage(tab.id, { action: 'clearLocalCache' });
+          } catch (e) {
+            // 忽略无法发送消息的标签页
+          }
         });
       });
-    });
-    
-    sendResponse({ success: true });
-  } else if (request.action === 'removeWhitelistItem') {
-    const { index } = request;
-    if (index >= 0 && index < whitelist.length) {
-      whitelist.splice(index, 1);
+      sendResponse({ success: true });
+    } else if (request.action === 'checkDuplicate') {
+      const { requestSig, responseSig } = request;
+      const combinedSig = `${requestSig}||${responseSig}`;
+      const isDuplicate = seenRequests.has(combinedSig);
+      if (!isDuplicate) {
+        seenRequests.add(combinedSig);
+        saveData();
+      }
+      sendResponse({ isDuplicate });
+    } else if (request.action === 'getStats') {
+      const uniqueIds = new Set(recordData.map(r => r.arexRecordId));
+      sendResponse({
+        totalRecords: recordData.length,
+        seenRequests: seenRequests.size,
+        uniqueIds: uniqueIds.size,
+        recentRecords: recordData.slice(-5)
+      });
+    } else if (request.action === 'getWhitelist') {
+      sendResponse({ whitelist: whitelist });
+    } else if (request.action === 'addWhitelistItem') {
+      const { item } = request;
+      whitelist.push(item);
       saveData();
       
       // 通知所有标签页更新白名单状态
       chrome.tabs.query({}, (tabs) => {
         tabs.forEach(tab => {
-          chrome.tabs.sendMessage(tab.id, {
-            action: 'updateWhitelistStatus',
-            whitelist: whitelist
-          }).catch(() => {
-            // 忽略错误（某些标签页可能无法接收消息）
-          });
+          try {
+            chrome.tabs.sendMessage(tab.id, {
+              action: 'updateWhitelistStatus',
+              whitelist: whitelist
+            });
+          } catch (e) {
+            // 忽略错误
+          }
         });
       });
       
       sendResponse({ success: true });
-    } else {
-      sendResponse({ success: false });
-    }
-  } else if (request.action === 'getWhitelistStatus') {
-    sendResponse({ 
-      whitelist: whitelist 
-    });
-  } else if (request.action === 'checkWhitelist') {
-    const { type, value } = request;
-    let isInWhitelist = false;
-    
-    // 如果白名单为空，默认捕获所有请求
-    if (!whitelist || whitelist.length === 0) {
-      isInWhitelist = true;
-    } else {
-      // 检查是否匹配任何白名单规则
-      for (const item of whitelist) {
-        const { pattern, type: itemType } = item;
-        try {
-          if (itemType === 'domain' && type === 'domain') {
-            // 域名匹配：检查URL是否属于该域名（支持子域名）
+    } else if (request.action === 'removeWhitelistItem') {
+      const { index } = request;
+      if (index >= 0 && index < whitelist.length) {
+        whitelist.splice(index, 1);
+        saveData();
+        
+        // 通知所有标签页更新白名单状态
+        chrome.tabs.query({}, (tabs) => {
+          tabs.forEach(tab => {
             try {
-              const urlObj = new URL(value, window.location.origin);
-              const urlHostname = urlObj.origin;
-              // 处理泛域名匹配（如 .example.com 匹配 example.com 和所有子域名）
-              const domainToCheck = pattern.startsWith('.') ? pattern.slice(1) : pattern;
-              // 精确匹配或子域名匹配
-              if (urlHostname === domainToCheck || urlHostname.endsWith(`.${domainToCheck}`)) {
-                isInWhitelist = true;
-                break;
-              }
+              chrome.tabs.sendMessage(tab.id, {
+                action: 'updateWhitelistStatus',
+                whitelist: whitelist
+              });
             } catch (e) {
-              // URL解析失败时回退到包含匹配
-              if (value.includes(pattern)) {
-                isInWhitelist = true;
-                break;
-              }
+              // 忽略错误
             }
-          } else if ((itemType === 'interface' || itemType === 'api') && type === 'api') {
-            // 接口名匹配：检查URL路径是否包含该接口名
-            if (value.startsWith(pattern)) {
-              isInWhitelist = true;
-              break;
-            }
-          } else if (itemType === 'method' && type === 'method') {
-            // 方法匹配：检查HTTP方法是否匹配（不区分大小写）
-            if (value.toLowerCase() === pattern.toLowerCase()) {
-              isInWhitelist = true;
-              break;
-            }
-          }
-        } catch (e) {
-          // 出错时继续检查下一个规则
-          continue;
-        }
-      }
-    }
-    
-    sendResponse({ isInWhitelist });
-  } else if (request.action === 'injectScript') {
-    // 备用注入方法：使用scripting API直接注入脚本
-    if (sender.tab && sender.tab.id) {
-      try {
-        chrome.scripting.executeScript({
-          target: { tabId: sender.tab.id },
-          files: ['inject.js'],
-          world: 'MAIN'
-        }, () => {
-          if (chrome.runtime.lastError) {
-            console.error('【AREX-EXACTOR】[Background] 备用注入方法执行失败:', chrome.runtime.lastError.message);
-            sendResponse({ success: false });
-          } else {
-            console.log('【AREX-EXACTOR】[Background] 备用注入方法执行成功');
-            sendResponse({ success: true });
-          }
+          });
         });
-      } catch (e) {
-        console.error('【AREX-EXACTOR】[Background] 备用注入方法异常:', e);
+        
+        sendResponse({ success: true });
+      } else {
         sendResponse({ success: false });
       }
-    } else {
-      sendResponse({ success: false });
-    }
-  } else if (request.action === 'checkInjectionStatus') {
-    // 使用scripting API检查注入状态
-    if (sender.tab && sender.tab.id) {
-      try {
-        chrome.scripting.executeScript({
-          target: { tabId: sender.tab.id },
-          function: () => {
-            return { injected: !!window.__arexInjected };
+    } else if (request.action === 'getWhitelistStatus') {
+      sendResponse({ whitelist: whitelist });
+    } else if (request.action === 'checkWhitelist') {
+      const { type, value } = request;
+      let isInWhitelist = false;
+      
+      // 如果白名单为空，默认捕获所有请求
+      if (!whitelist || whitelist.length === 0) {
+        isInWhitelist = true;
+      } else {
+        // 检查是否匹配任何白名单规则
+        for (const item of whitelist) {
+          const { pattern, type: itemType } = item;
+          try {
+            if (itemType === 'domain' && type === 'domain') {
+              // 域名匹配：检查URL是否属于该域名（支持子域名）
+              try {
+                const urlObj = new URL(value, window.location.origin);
+                const urlHostname = urlObj.origin;
+                // 处理泛域名匹配（如 .example.com 匹配 example.com 和所有子域名）
+                const domainToCheck = pattern.startsWith('.') ? pattern.slice(1) : pattern;
+                // 精确匹配或子域名匹配
+                if (urlHostname === domainToCheck || urlHostname.endsWith(`.${domainToCheck}`)) {
+                  isInWhitelist = true;
+                  break;
+                }
+              } catch (e) {
+                // URL解析失败时回退到包含匹配
+                if (value.includes(pattern)) {
+                  isInWhitelist = true;
+                  break;
+                }
+              }
+            } else if ((itemType === 'interface' || itemType === 'api') && type === 'api') {
+              // 接口名匹配：检查URL路径是否包含该接口名
+              if (value.startsWith(pattern)) {
+                isInWhitelist = true;
+                break;
+              }
+            } else if (itemType === 'method' && type === 'method') {
+              // 方法匹配：检查HTTP方法是否匹配（不区分大小写）
+              if (value.toLowerCase() === pattern.toLowerCase()) {
+                isInWhitelist = true;
+                break;
+              }
+            }
+          } catch (e) {
+            // 出错时继续检查下一个规则
+            continue;
           }
-        }, (results) => {
-          if (chrome.runtime.lastError) {
-            console.error('【AREX-EXACTOR】[Background] 检查注入状态执行脚本失败:', chrome.runtime.lastError.message);
-            sendResponse({ injected: false });
-          } else if (results && results.length > 0) {
-            sendResponse({ injected: results[0].result.injected });
-          } else {
-            sendResponse({ injected: false });
-          }
-        });
-      } catch (e) {
-        console.error('【AREX-EXACTOR】[Background] 检查注入状态异常:', e);
+        }
+      }
+      
+      sendResponse({ isInWhitelist });
+    } else if (request.action === 'injectScript') {
+      if (sender.tab && sender.tab.id) {
+        try {
+          chrome.scripting.executeScript({
+            target: { tabId: sender.tab.id },
+            files: ['inject.js'],
+            world: 'MAIN'
+          }, () => {
+            if (chrome.runtime.lastError) {
+              console.error('【AREX-EXACTOR】[Background] 备用注入方法执行失败:', chrome.runtime.lastError.message);
+              sendResponse({ success: false });
+            } else {
+              console.log('【AREX-EXACTOR】[Background] 备用注入方法执行成功');
+              sendResponse({ success: true });
+            }
+          });
+        } catch (e) {
+          console.error('【AREX-EXACTOR】[Background] 备用注入方法异常:', e);
+          sendResponse({ success: false });
+        }
+      } else {
+        sendResponse({ success: false });
+      }
+    } else if (request.action === 'checkInjectionStatus') {
+      // 使用scripting API检查注入状态
+      if (sender.tab && sender.tab.id) {
+        try {
+          chrome.scripting.executeScript({
+            target: { tabId: sender.tab.id },
+            function: () => {
+              return { injected: !!window.__arexInjected };
+            }
+          }, (results) => {
+            if (chrome.runtime.lastError) {
+              console.error('【AREX-EXACTOR】[Background] 检查注入状态执行脚本失败:', chrome.runtime.lastError.message);
+              sendResponse({ injected: false });
+            } else if (results && results.length > 0) {
+              sendResponse({ injected: results[0].result.injected });
+            } else {
+              sendResponse({ injected: false });
+            }
+          });
+        } catch (e) {
+          console.error('【AREX-EXACTOR】[Background] 检查注入状态异常:', e);
+          sendResponse({ injected: false });
+        }
+      } else {
         sendResponse({ injected: false });
       }
-    } else {
-      sendResponse({ injected: false });
+    } else if (request.action === 'scriptInjectionComplete') {
+      // 接收来自主世界的注入完成通知
+      console.log('✅️【AREX-EXACTOR】[Background] 接收到脚本注入完成通知');
+      sendResponse({ success: true });
     }
-  } else if (request.action === 'scriptInjectionComplete') {
-    // 接收来自主世界的注入完成通知
-    console.log('【AREX-EXACTOR】[Background] 接收到脚本注入完成通知');
-    sendResponse({ success: true });
-  }
+  }, 0);
   
-  return true; // 保持消息通道开放
+  // 必须返回true以保持异步消息通道开放
+  return true;
 });
 
 // 监听扩展安装
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('【AREX-EXACTOR】AREX Record ID 提取器已安装');
+  console.log('✅️【AREX-EXACTOR】AREX Record ID 提取器已安装');
 });
-
