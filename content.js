@@ -60,11 +60,21 @@
   }
   
   // 发送初始状态到主世界
+  // 修改发送初始状态的函数，同时获取并发送白名单数据
+  // 修改发送初始状态的函数，同时获取并发送白名单数据
   function sendInitialStatus() {
-    chrome.storage.local.get(['interceptorEnabled'], (result) => {
+    chrome.storage.local.get(['interceptorEnabled', 'whitelist'], (result) => {
       const enabled = result.interceptorEnabled !== false;
+      const whitelist = result.whitelist || [];
+      
       // 延迟一小段时间确保主世界脚本已完全加载
       setTimeout(() => {
+        // 先发送白名单数据
+        window.dispatchEvent(new CustomEvent('__arexWhitelistUpdate', {
+          detail: { whitelist }
+        }));
+        
+        // 再发送拦截器状态
         window.dispatchEvent(new CustomEvent('__arexStatusUpdate', {
           detail: { enabled }
         }));

@@ -61,10 +61,8 @@
   });
   
   // 初始化时获取状态
-  setTimeout(() => {
-    loadInterceptorStatus();
-    loadWhitelistStatus();
-  }, 500);
+  loadInterceptorStatus();
+  loadWhitelistStatus();
   
   // 本地缓存，减少消息传递次数
   const localSeenRequests = new Set();
@@ -151,7 +149,8 @@
         } else if (type === 'interface' || type === 'api') {
           // 接口名匹配：检查URL路径是否包含该接口名
           const apiName = extractApiName(url);
-          if (apiName.startsWith(pattern)) {
+          // 修改：从 startsWith 改为 includes，只要接口名包含白名单中的模式就匹配
+          if (apiName.includes(pattern)) {
             if (DEBUG_MODE) {
               console.log(`【AREX-EXACTOR】[白名单] 请求 ${url} 匹配接口白名单 ${pattern}`);
             }
@@ -311,9 +310,7 @@
               const text = await clonedResponse.text();
               responseBody = text;
             } catch (e) {
-              if (DEBUG_MODE) {
-                console.warn('【AREX-EXACTOR】[AREX警告] 无法获取响应体内容:', e);
-              }
+              
             }
             const responseSig = generateResponseSignature(responseBody);
             
@@ -327,13 +324,13 @@
             
             // 提取接口名称
             const apiName = extractApiName(url);
-            console.log(`
-              【AREX-EXACTOR】Fetch [捕获] 请求详情：
-                Method： ${method} ；
-                Url： ${url} ；
-                Arex-Record-ID： ${arexRecordId} ；
-                ApiName： ${apiName} ；
-              `);
+            console.log("🚀 ~ apiName:", apiName)
+            console.group("【AREX-EXACTOR】Fetch [捕获] 请求详情");
+            console.log(`Method：${method}`);
+            console.log(`Url：${url}`);
+            console.log(`Arex-Record-ID：${arexRecordId}`);
+            console.log(`ApiName：${apiName}`);
+            console.groupEnd();
             // 创建记录
             const record = {
               timestamp: new Date().toISOString(),
@@ -350,6 +347,8 @@
             
             // if (DEBUG_MODE) {
             // }
+          } else {
+            console.log(`【AREX-EXACTOR】 Fetch ${method} ${url} - 状态码: ${response.status}, arex-record-id: ${arexRecordId || '(无)'}`);
           }
         }
         
@@ -447,13 +446,12 @@
 
               // 提取接口名称
               const apiName = extractApiName(url);
-              console.log(`
-              【AREX-EXACTOR】Fetch [捕获] 请求详情：
-                Method： ${method} ；
-                Url： ${url} ；
-                Arex-Record-ID： ${arexRecordId} ；
-                ApiName： ${apiName} ；
-              `);
+              console.group("【AREX-EXACTOR】 XHR [捕获] 请求详情");
+              console.log(`Method：${method}`);
+              console.log(`Url：${url}`);
+              console.log(`Arex-Record-ID：${arexRecordId}`);
+              console.log(`ApiName：${apiName}`);
+              console.groupEnd();
               // 创建记录
               const record = {
                 timestamp: new Date().toISOString(),
@@ -468,6 +466,8 @@
               // 发送记录
               sendRecord(record);
               
+            } else {
+              console.log(`【AREX-EXACTOR】 XHR ${method} ${url} - 状态码: ${xhr.status}, arex-record-id: ${arexRecordId || '(无)'}`);
             }
           }
         } catch (e) {
