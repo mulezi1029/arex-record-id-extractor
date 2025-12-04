@@ -124,7 +124,7 @@ function matchWhitelistRule(item, type, value) {
  */
 function matchDomainRule(pattern, value) {
   try {
-    const urlObj = new URL(value, window.location.origin);
+    const urlObj = new URL(value);
     const urlHostname = urlObj.origin;
     const domainToCheck = pattern.startsWith('.') ? pattern.slice(1) : pattern;
     
