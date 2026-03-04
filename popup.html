@@ -357,8 +357,36 @@
       </label>
     </div>
     
+    <!-- 固化是否下载CSV设置 -->
+    <div class="interceptor-control">
+      <div class="interceptor-label">
+        <span class="status-indicator" id="download-csv-indicator"></span>
+        <span id="download-csv-status-text">固化是否下载csv</span>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="download-csv-toggle">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    
+    <!-- 强制录制控制开关（已隐藏，默认所有请求添加 arex-force-record=true） -->
+    <div class="interceptor-control" style="display: none;">
+      <div class="interceptor-label">
+        <span class="status-indicator" id="force-record-indicator"></span>
+        <span id="force-record-status-text">强制录制</span>
+      </div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="force-record-toggle">
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+    <!-- 强制录制提示信息（已隐藏） -->
+    <div id="force-record-tip" style="display: none; font-size: 12px; color: #666; padding: 8px 20px; background: #f0f7ff; border-left: 3px solid #4a9eff; margin: 0 20px 15px 20px; border-radius: 4px;">
+      已默认所有请求添加 <code style="background: #e8f4fd; padding: 2px 6px; border-radius: 3px; font-family: monospace; font-size: 11px;">arex-force-record: true</code>
+    </div>
+    
     <!-- 白名单设置 -->
-    <div id="whitelist-section" class="whitelist-section" style="display: none;">
+    <div id="whitelist-section" class="whitelist-section">
       <div style="font-size: 14px; font-weight: 500; color: #333; margin-bottom: 12px;">白名单设置</div>
       
       <!-- 输入区域 -->
@@ -368,11 +396,10 @@
           <select id="whitelist-type" style="flex: 0 0 100px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; background: white;">
             <option value="api">接口名</option>
             <option value="domain">域名</option>
-            <option value="method">方法</option>
           </select>
-          <input type="text" id="whitelist-input" placeholder="输入域名、接口名或方法" style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; box-sizing: border-box;">
+          <input type="text" id="whitelist-input" placeholder="输入域名或接口名" style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; box-sizing: border-box;">
         </div>
-        <button id="add-whitelist" class="btn btn-secondary" style="width: 100%; padding: 8px 16px; background: #4a9eff; color: white; border: none; border-radius: 4px; font-size: 13px; cursor: pointer; transition: background 0.2s;">添加到白名单</button>
+        <button id="add-whitelist" type="button" class="btn btn-secondary" style="width: 100%; padding: 8px 16px; background: #4a9eff; color: white; border: none; border-radius: 4px; font-size: 13px; cursor: pointer; transition: background 0.2s;">添加到白名单</button>
       </div>
       
       <!-- 白名单列表 -->
@@ -539,24 +566,28 @@
         </div>
       </div>
       
-      <div id="recent-records" class="recent-records" style="display: none;">
-        <div style="font-size: 12px; color: #666; margin-bottom: 8px;">最近记录：</div>
-        <div id="recent-list"></div>
-      </div>
-      
       <div class="actions">
         <button class="btn btn-primary" id="download-csv">
           <span>📥</span>
           <span>下载 CSV</span>
         </button>
-        <button class="btn btn-secondary" id="download-json">
+        <button class="btn btn-secondary" id="download-json" style="display: none;">
           <span>📄</span>
           <span>下载 JSON</span>
+        </button>
+        <button class="btn btn-primary" id="solidify-data" style="background: #4caf50;">
+          <span>🔒</span>
+          <span>一键固化</span>
         </button>
         <button class="btn btn-danger" id="clear-data">
           <span>🗑️</span>
           <span>清空数据</span>
         </button>
+      </div>
+      
+      <div id="recent-records" class="recent-records" style="display: none;">
+        <div style="font-size: 12px; color: #666; margin-bottom: 8px;">最近记录：</div>
+        <div id="recent-list"></div>
       </div>
     </div>
   </div>

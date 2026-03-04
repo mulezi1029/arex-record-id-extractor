@@ -11,9 +11,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const seenRequestsEl = document.getElementById('seen-requests');
   const recentRecordsEl = document.getElementById('recent-records');
   const recentListEl = document.getElementById('recent-list');
+  let allRecentRecords = []; // 存储所有最近记录
+  let showAllRecords = false; // 是否显示所有记录
   const downloadCsvBtn = document.getElementById('download-csv');
   const downloadJsonBtn = document.getElementById('download-json');
   const clearDataBtn = document.getElementById('clear-data');
+  const solidifyDataBtn = document.getElementById('solidify-data');
   const interceptorToggle = document.getElementById('interceptor-toggle');
   const statusIndicator = document.getElementById('status-indicator');
   const statusText = document.getElementById('interceptor-status-text');
@@ -25,28 +28,122 @@ document.addEventListener('DOMContentLoaded', () => {
   const addWhitelistBtn = document.getElementById('add-whitelist');
   const whitelistList = document.getElementById('whitelist-list');
   
+  // 调试：检查白名单相关元素是否都已加载
+  console.log('【AREX-EXACTOR】[Popup] 白名单元素检查:', {
+    whitelistSection: !!whitelistSection,
+    whitelistInput: !!whitelistInput,
+    whitelistType: !!whitelistType,
+    addWhitelistBtn: !!addWhitelistBtn,
+    whitelistList: !!whitelistList
+  });
+  
+  // 强制录制控制相关元素
+  const forceRecordToggle = document.getElementById('force-record-toggle');
+  const forceRecordIndicator = document.getElementById('force-record-indicator');
+  const forceRecordStatusText = document.getElementById('force-record-status-text');
+  const forceRecordTip = document.getElementById('force-record-tip');
+  
+  // 一键固化时下载CSV控制相关元素
+  const downloadCsvToggle = document.getElementById('download-csv-toggle');
+  const downloadCsvIndicator = document.getElementById('download-csv-indicator');
+  const downloadCsvStatusText = document.getElementById('download-csv-status-text');
+  
   // 添加白名单设置按钮
   const whitelistSettingsBtn = document.createElement('button');
   whitelistSettingsBtn.className = 'btn btn-secondary';
   whitelistSettingsBtn.innerHTML = '<span>🛡️</span><span>白名单设置</span>';
   
-  // 将白名单设置按钮移动到页面顶部
+  // 将白名单设置按钮移动到白名单设置区域上方
   const contentDiv = document.querySelector('.content');
-  const interceptorControlDiv = document.querySelector('.interceptor-control');
-  if (contentDiv && interceptorControlDiv) {
-    contentDiv.insertBefore(whitelistSettingsBtn, interceptorControlDiv.nextSibling);
-    // 添加顶部按钮样式
-    whitelistSettingsBtn.style.marginBottom = '15px';
+  // 注意：whitelistSection 已经在上面定义过了，这里直接使用
+  if (contentDiv && whitelistSection) {
+    // 将白名单按钮插入到白名单设置区域之前
+    contentDiv.insertBefore(whitelistSettingsBtn, whitelistSection);
+    whitelistSettingsBtn.style.marginBottom = '10px';
+    whitelistSettingsBtn.style.width = '100%';
   }
   
-  // 切换白名单设置面板显示
-  whitelistSettingsBtn.addEventListener('click', () => {
-    if (whitelistSection.style.display === 'none') {
-      whitelistSection.style.display = 'block';
-      loadWhitelist();
+  // 加载强制录制状态
+  function loadForceRecordStatus() {
+    chrome.storage.local.get(['forceRecordEnabled'], (result) => {
+      const enabled = result.forceRecordEnabled !== false; // 默认为 true
+      forceRecordToggle.checked = enabled;
+      updateForceRecordUI(enabled);
+    });
+  }
+  
+  // 更新强制录制状态UI
+  function updateForceRecordUI(enabled) {
+    if (enabled) {
+      forceRecordIndicator.className = 'status-indicator status-on';
+      forceRecordStatusText.textContent = '强制录制';
+      // 显示提示信息
+      forceRecordTip.style.display = 'block';
     } else {
-      whitelistSection.style.display = 'none';
+      forceRecordIndicator.className = 'status-indicator status-off';
+      forceRecordStatusText.textContent = '强制录制';
+      // 隐藏提示信息
+      forceRecordTip.style.display = 'none';
     }
+  }
+  
+  // 切换强制录制状态
+  forceRecordToggle.addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    chrome.storage.local.set({ forceRecordEnabled: enabled }, () => {
+      updateForceRecordUI(enabled);
+      
+      // 通知所有标签页更新强制录制状态
+      chrome.tabs.query({}, (tabs) => {
+        tabs.forEach(tab => {
+          chrome.tabs.sendMessage(tab.id, {
+            action: 'updateForceRecordStatus',
+            enabled: enabled
+          }).catch(() => {
+            // 忽略错误（某些标签页可能无法接收消息）
+          });
+        });
+      });
+      
+      console.log(`【AREX-EXACTOR】[Popup] 强制录制已${enabled ? '开启' : '关闭'}`);
+    });
+  });
+  
+  // 加载固化是否下载CSV设置
+  function loadDownloadCsvSetting() {
+    chrome.storage.local.get(['downloadCsvOnSolidify'], (result) => {
+      const enabled = result.downloadCsvOnSolidify !== false; // 默认为 true
+      downloadCsvToggle.checked = enabled;
+      updateDownloadCsvUI(enabled);
+    });
+  }
+  
+  // 更新固化是否下载CSV状态UI
+  function updateDownloadCsvUI(enabled) {
+    if (enabled) {
+      downloadCsvIndicator.className = 'status-indicator status-on';
+      downloadCsvStatusText.textContent = '固化是否下载csv';
+    } else {
+      downloadCsvIndicator.className = 'status-indicator status-off';
+      downloadCsvStatusText.textContent = '固化是否下载csv';
+    }
+  }
+  
+  // 切换固化是否下载CSV设置
+  downloadCsvToggle.addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    chrome.storage.local.set({ downloadCsvOnSolidify: enabled }, () => {
+      updateDownloadCsvUI(enabled);
+      console.log(`【AREX-EXACTOR】[Popup] 固化是否下载csv已${enabled ? '开启' : '关闭'}`);
+    });
+  });
+  
+  // 初始化时加载强制录制状态
+  loadForceRecordStatus();
+  
+  // 白名单设置按钮点击事件 - 刷新白名单列表
+  whitelistSettingsBtn.addEventListener('click', () => {
+    loadWhitelist();
   });
   
   // 加载白名单数据
@@ -101,8 +198,18 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // 添加白名单项目
   function addWhitelistItem() {
+    console.log('【AREX-EXACTOR】[Popup] 添加白名单项目被调用');
+    
+    if (!whitelistInput || !whitelistType) {
+      console.error('【AREX-EXACTOR】[Popup] 白名单输入元素不存在');
+      alert('白名单输入元素未找到，请刷新页面重试');
+      return;
+    }
+    
     const pattern = whitelistInput.value.trim();
     const type = whitelistType.value;
+    
+    console.log('【AREX-EXACTOR】[Popup] 准备添加白名单:', { pattern, type });
     
     if (!pattern) {
       alert('请输入域名或接口名');
@@ -113,9 +220,20 @@ document.addEventListener('DOMContentLoaded', () => {
       action: 'addWhitelistItem', 
       item: { pattern, type } 
     }, (response) => {
+      console.log('【AREX-EXACTOR】[Popup] 添加白名单响应:', response);
+      if (chrome.runtime.lastError) {
+        console.error('【AREX-EXACTOR】[Popup] 添加白名单错误:', chrome.runtime.lastError);
+        alert('添加白名单失败: ' + chrome.runtime.lastError.message);
+        return;
+      }
+      
       if (response && response.success) {
         whitelistInput.value = '';
         loadWhitelist();
+        console.log('【AREX-EXACTOR】[Popup] 白名单添加成功');
+      } else {
+        console.error('【AREX-EXACTOR】[Popup] 白名单添加失败:', response);
+        alert('添加白名单失败，请重试');
       }
     });
   }
@@ -133,14 +251,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   
   // 添加事件监听器
-  addWhitelistBtn.addEventListener('click', addWhitelistItem);
+  if (addWhitelistBtn) {
+    addWhitelistBtn.addEventListener('click', addWhitelistItem);
+    console.log('【AREX-EXACTOR】[Popup] 白名单添加按钮事件监听器已绑定');
+  } else {
+    console.error('【AREX-EXACTOR】[Popup] 无法找到白名单添加按钮元素');
+  }
   
   // 支持按Enter键添加白名单
-  whitelistInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') {
-      addWhitelistItem();
-    }
-  });
+  if (whitelistInput) {
+    whitelistInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        addWhitelistItem();
+      }
+    });
+  } else {
+    console.error('【AREX-EXACTOR】[Popup] 无法找到白名单输入框元素');
+  }
   
   // 加载统计数据
   function loadStats() {
@@ -160,6 +287,9 @@ document.addEventListener('DOMContentLoaded', () => {
       uniqueIdsEl.textContent = response.uniqueIds;
       seenRequestsEl.textContent = response.seenRequests;
       
+      // 重置显示状态
+      showAllRecords = false;
+      
       // 显示最近记录
       if (response.recentRecords && response.recentRecords.length > 0) {
         // 按时间倒序排序记录
@@ -171,27 +301,63 @@ document.addEventListener('DOMContentLoaded', () => {
           return timeB - timeA;
         });
         
+        // 保存所有记录
+        allRecentRecords = sortedRecords;
+        
+        // 渲染记录
+        renderRecentRecords();
+        
         recentRecordsEl.style.display = 'block';
-        recentListEl.innerHTML = sortedRecords.map(record => {
-          const methodClass = `method-${record.method.toLowerCase()}`;
-          const recordTime = formatLocalTime(record.timestamp);
-          return `
-            <div class="record-item">
-              <div class="record-header">
-                <span class="record-method ${methodClass}">${record.method}</span>
-                <span class="record-api">${record.apiName || record.url}</span>
-              </div>
-              <div class="record-meta">
-                <div class="record-id">ID: ${record.arexRecordId}</div>
-                ${recordTime ? `<div class="record-time">时间: ${recordTime}</div>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('');
       } else {
         recentRecordsEl.style.display = 'none';
       }
     });
+  }
+  
+  // 渲染最近记录
+  function renderRecentRecords() {
+    const DEFAULT_SHOW_COUNT = 10;
+    const recordsToShow = showAllRecords ? allRecentRecords : allRecentRecords.slice(0, DEFAULT_SHOW_COUNT);
+    const hasMore = allRecentRecords.length > DEFAULT_SHOW_COUNT;
+    
+    recentListEl.innerHTML = recordsToShow.map(record => {
+      const methodClass = `method-${record.method.toLowerCase()}`;
+      const recordTime = formatLocalTime(record.timestamp);
+      return `
+        <div class="record-item">
+          <div class="record-header">
+            <span class="record-method ${methodClass}">${record.method}</span>
+            <span class="record-api">${record.apiName || record.url}</span>
+          </div>
+          <div class="record-meta">
+            <div class="record-id">ID: ${record.arexRecordId}</div>
+            ${recordTime ? `<div class="record-time">时间: ${recordTime}</div>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+    
+    // 更新"显示更多"按钮
+    const showMoreBtn = document.getElementById('show-more-records');
+    if (hasMore) {
+      if (!showMoreBtn) {
+        // 创建"显示更多"按钮
+        const btn = document.createElement('button');
+        btn.id = 'show-more-records';
+        btn.className = 'btn-show-more';
+        btn.textContent = showAllRecords ? '收起' : `显示更多 (${allRecentRecords.length - DEFAULT_SHOW_COUNT}条)`;
+        btn.style.cssText = 'width: 100%; padding: 8px; margin-top: 8px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 4px; cursor: pointer; font-size: 12px; color: #666;';
+        btn.addEventListener('click', () => {
+          showAllRecords = !showAllRecords;
+          renderRecentRecords();
+        });
+        recentListEl.parentElement.appendChild(btn);
+      } else {
+        showMoreBtn.textContent = showAllRecords ? '收起' : `显示更多 (${allRecentRecords.length - DEFAULT_SHOW_COUNT}条)`;
+      }
+    } else if (showMoreBtn) {
+      showMoreBtn.remove();
+    }
   }
   
   // 将 ISO 时间戳转换为本地时间格式 YYYY-MM-DD hh:mm:ss
@@ -299,6 +465,63 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   
+  // 一键固化
+  solidifyDataBtn.addEventListener('click', () => {
+    // 提示用户输入提交人姓名
+    const userName = prompt('请输入提交人姓名：', '');
+    
+    // 如果用户取消或输入为空，则不执行固化
+    if (userName === null || userName.trim() === '') {
+      return;
+    }
+    
+    // 禁用按钮，防止重复点击
+    solidifyDataBtn.disabled = true;
+    solidifyDataBtn.innerHTML = '<span>⏳</span><span>固化中...</span>';
+    
+    chrome.runtime.sendMessage({ 
+      action: 'solidifyData',
+      userName: userName.trim()
+    }, (response) => {
+      // 恢复按钮状态
+      solidifyDataBtn.disabled = false;
+      solidifyDataBtn.innerHTML = '<span>🔒</span><span>一键固化</span>';
+      
+      if (chrome.runtime.lastError) {
+        alert('固化失败：' + chrome.runtime.lastError.message);
+        return;
+      }
+      
+      if (response && response.data) {
+        const { successCount, failCount, failedCases } = response.data;
+        let message = response.message || '';
+        
+        // 构建详细消息
+        // 成功的case只显示数量，不显示recordid
+        if (successCount > 0) {
+          message += '\n\n成功case: ' + successCount + '个';
+        }
+        
+        // 失败的case显示recordid列表
+        if (failedCases && failedCases.length > 0) {
+          message += '\n\n失败case (' + failCount + '个):\n';
+          failedCases.forEach(failedCase => {
+            message += `  - ${failedCase.recordid}: ${failedCase.error}\n`;
+          });
+        }
+        
+        alert(message);
+      } else if (response && response.success) {
+        alert('固化成功！');
+      } else {
+        alert('固化失败：' + (response?.message || '未知错误'));
+      }
+      
+      // 刷新统计数据
+      loadStats();
+    });
+  });
+  
   // 加载拦截器状态
   function loadInterceptorStatus() {
     chrome.storage.local.get(['interceptorEnabled'], (result) => {
@@ -345,6 +568,9 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // 初始化加载
   loadInterceptorStatus();
+  loadForceRecordStatus();
+  loadDownloadCsvSetting();
+  loadWhitelist(); // 自动加载白名单数据
   loadStats();
   
   // 监听数据更新

@@ -58,6 +58,163 @@
       return bodyHash;
   }
   
+  // 从响应体中提取 arex-record-id（兼容性支持）
+  function extractArexRecordIdFromBody(responseBody, contentType) {
+      if (!responseBody) {
+          return null;
+      }
+      
+      try {
+          let jsonData = null;
+          
+          // 如果是JSON格式，尝试解析JSON
+          if (contentType && contentType.includes('application/json')) {
+              if (typeof responseBody === 'string') {
+                  jsonData = JSON.parse(responseBody);
+              } else if (typeof responseBody === 'object') {
+                  jsonData = responseBody;
+              }
+          } else if (typeof responseBody === 'string') {
+              // 尝试解析为JSON（即使content-type不是json）
+              try {
+                  jsonData = JSON.parse(responseBody);
+              } catch (e) {
+                  // 不是JSON格式，继续使用正则表达式
+              }
+          } else if (typeof responseBody === 'object') {
+              jsonData = responseBody;
+          }
+          
+          // 如果成功解析为JSON对象
+          if (jsonData && typeof jsonData === 'object') {
+              // 优先检查是否有headers字段
+              if (jsonData.headers) {
+                  const headers = jsonData.headers;
+                  
+                  // 情况1: headers是对象（key-value形式）
+                  if (typeof headers === 'object' && !Array.isArray(headers)) {
+                      // 直接通过key获取（精确匹配）
+                      if (headers.hasOwnProperty('arex-record-id') && headers['arex-record-id']) {
+                          const recordId = headers['arex-record-id'];
+                          console.log('【AREX-EXACTOR】从headers对象中提取到arex-record-id:', recordId);
+                          return recordId;
+                      }
+                      // 尝试驼峰命名
+                      if (headers.hasOwnProperty('arexRecordId') && headers['arexRecordId']) {
+                          const recordId = headers['arexRecordId'];
+                          console.log('【AREX-EXACTOR】从headers对象中提取到arexRecordId:', recordId);
+                          return recordId;
+                      }
+                  }
+                  
+                  // 情况2: headers是数组（包含key和value的对象数组）
+                  if (Array.isArray(headers)) {
+                      console.log('【AREX-EXACTOR】headers是数组，长度:', headers.length);
+                      console.log('【AREX-EXACTOR】headers数组内容:', JSON.stringify(headers, null, 2));
+                      
+                      for (let i = 0; i < headers.length; i++) {
+                          const header = headers[i];
+                          if (header && typeof header === 'object') {
+                              console.log(`【AREX-EXACTOR】检查headers[${i}]:`, header);
+                              
+                              // 支持多种key字段名：key, name, Key, Name, header, Header, headerName, headerKey
+                              const headerKey = header.key || header.name || header.Key || header.Name || 
+                                               header.header || header.Header || header.headerName || 
+                                               header.headerKey || header['header-name'] || header['headerName'];
+                              
+                              console.log(`【AREX-EXACTOR】headerKey值: ${headerKey}`);
+                              
+                              // 检查key是否匹配（支持多种命名方式）
+                              if (headerKey && (
+                                  headerKey === 'arex-record-id' || 
+                                  headerKey === 'arexRecordId' ||
+                                  headerKey === 'Arex-Record-Id' ||
+                                  headerKey === 'AREX-RECORD-ID' ||
+                                  headerKey.toLowerCase() === 'arex-record-id'
+                              )) {
+                                  // 支持多种value字段名：value, Value, val, Val, values, Values
+                                  const recordId = header.value || header.Value || header.val || header.Val || 
+                                                 header.values || header.Values || header['record-id'] || 
+                                                 header.recordId || header['recordId'];
+                                  
+                                  console.log(`【AREX-EXACTOR】找到匹配的header，recordId: ${recordId}`);
+                                  console.log(`【AREX-EXACTOR】完整header对象:`, JSON.stringify(header, null, 2));
+                                  
+                                  if (recordId) {
+                                      console.log('【AREX-EXACTOR】✅ 从headers数组中提取到arex-record-id:', recordId);
+                                      return recordId;
+                                  } else {
+                                      console.warn('【AREX-EXACTOR】找到匹配的key但value为空，header对象:', header);
+                                  }
+                              }
+                          }
+                      }
+                      
+                      console.log('【AREX-EXACTOR】headers数组中未找到arex-record-id');
+                  }
+              }
+              
+              // 如果没有headers字段，尝试直接从JSON对象中提取 arex-record-id
+              if (jsonData['arex-record-id']) {
+                  return jsonData['arex-record-id'];
+              }
+              // 也尝试驼峰命名
+              if (jsonData['arexRecordId']) {
+                  return jsonData['arexRecordId'];
+              }
+              
+              // 尝试从嵌套对象中查找（递归查找，但限制深度）
+              function findInObject(obj, depth = 0) {
+                  if (depth > 3 || !obj || typeof obj !== 'object') {
+                      return null;
+                  }
+                  for (const key in obj) {
+                      if (key === 'arex-record-id' || key === 'arexRecordId') {
+                          return obj[key];
+                      }
+                      if (typeof obj[key] === 'object') {
+                          const found = findInObject(obj[key], depth + 1);
+                          if (found) return found;
+                      }
+                  }
+                  return null;
+              }
+              const found = findInObject(jsonData);
+              if (found) return found;
+          }
+          
+          // 如果是文本格式，尝试使用正则表达式查找
+          if (typeof responseBody === 'string') {
+              // 优先匹配 headers 对象中的 arex-record-id
+              const headersMatch = responseBody.match(/"headers"\s*:\s*\{[^}]*"arex-record-id"\s*:\s*"([^"]+)"/i);
+              if (headersMatch && headersMatch[1]) {
+                  return headersMatch[1];
+              }
+              
+              // 匹配 headers 数组中的 arex-record-id
+              const headersArrayMatch = responseBody.match(/"headers"\s*:\s*\[[^\]]*"key"\s*:\s*"arex-record-id"[^\]]*"value"\s*:\s*"([^"]+)"/i);
+              if (headersArrayMatch && headersArrayMatch[1]) {
+                  return headersArrayMatch[1];
+              }
+              
+              // 尝试匹配 JSON 格式的 arex-record-id（根级别）
+              const jsonMatch = responseBody.match(/"arex-record-id"\s*:\s*"([^"]+)"/i);
+              if (jsonMatch && jsonMatch[1]) {
+                  return jsonMatch[1];
+              }
+              // 尝试匹配驼峰命名
+              const camelMatch = responseBody.match(/"arexRecordId"\s*:\s*"([^"]+)"/i);
+              if (camelMatch && camelMatch[1]) {
+                  return camelMatch[1];
+              }
+          }
+      } catch (e) {
+          console.warn('【AREX-EXACTOR】从响应体中提取arex-record-id失败:', e);
+      }
+      
+      return null;
+  }
+  
   // 检查是否为重复请求
   function isDuplicateRequest(requestSig, responseSig) {
       const combinedSig = `${requestSig}||${responseSig}`;
@@ -172,7 +329,7 @@
       return originalFetch.apply(this, args)
           .then(async response => {
               // 获取Response Headers
-              const arexRecordId = response.headers.get('arex-record-id');
+              let arexRecordId = response.headers.get('arex-record-id');
               
               // 只处理状态码为200的请求
               if (response.status !== 200) {
@@ -180,6 +337,25 @@
                       console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - 状态码: ${response.status} (非200，已过滤)`);
                   }
                   return response;
+              }
+              
+              // 如果响应头中没有arex-record-id，尝试从响应体中提取
+              if (!arexRecordId) {
+                  const contentType = response.headers.get('content-type') || '';
+                  let responseBody = null;
+                  try {
+                      // 克隆响应以读取响应体
+                      const clonedResponse = response.clone();
+                      if (contentType.includes('application/json')) {
+                          responseBody = await clonedResponse.json();
+                      } else if (contentType.includes('text/')) {
+                          responseBody = await clonedResponse.text();
+                      }
+                      // 尝试从响应体中提取
+                      arexRecordId = extractArexRecordIdFromBody(responseBody, contentType);
+                  } catch (e) {
+                      // 如果读取失败，忽略
+                  }
               }
               
               if (arexRecordId) {
@@ -265,7 +441,7 @@
       // 监听响应
       xhr.addEventListener('load', function() {
           try {
-              const arexRecordId = xhr.getResponseHeader('arex-record-id');
+              let arexRecordId = xhr.getResponseHeader('arex-record-id');
               
               // 只处理状态码为200的请求
               if (xhr.status !== 200) {
@@ -273,6 +449,28 @@
                       console.log(`【AREX-EXACTOR】[跳过] ${method} ${url} - 状态码: ${xhr.status} (非200，已过滤)`);
                   }
                   return;
+              }
+              
+              // 如果响应头中没有arex-record-id，尝试从响应体中提取
+              if (!arexRecordId) {
+                  const contentType = xhr.getResponseHeader('content-type') || '';
+                  let responseBody = null;
+                  try {
+                      const responseText = xhr.responseText;
+                      if (contentType.includes('application/json') && responseText) {
+                          try {
+                              responseBody = JSON.parse(responseText);
+                          } catch (e) {
+                              responseBody = responseText;
+                          }
+                      } else if (responseText) {
+                          responseBody = responseText;
+                      }
+                      // 尝试从响应体中提取
+                      arexRecordId = extractArexRecordIdFromBody(responseBody, contentType);
+                  } catch (e) {
+                      // 如果读取失败，忽略
+                  }
               }
               
               if (arexRecordId) {

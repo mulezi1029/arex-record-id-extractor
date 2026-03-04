@@ -1,0 +1,10 @@
+{
+    "mcpServers": {
+      "your-server-name": {
+        "url": "https://tdify.fat0.qa.nt.ctripcorp.com/mcp/server/4WMvnn91eRYUJwrP/mcp"
+      },
+      "saveRecordId": {
+        "url": "https://tdify.fat0.qa.nt.ctripcorp.com/mcp/server/ZcxBIeqXhzzHUGbw/mcp"
+      }
+    }
+  }
