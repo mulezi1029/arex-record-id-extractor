@@ -176,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const whitelistItem = document.createElement('div');
       whitelistItem.className = 'whitelist-item';
       
-      const typeText = item.type === 'domain' ? '域名' : (item.type === 'api' ? '接口' : '方法');
+      const typeText = item.type === 'domain' ? '域名' : (item.type === 'api' ? '接口' : (item.type === 'path' ? '路径' : '方法'));
       
       whitelistItem.innerHTML = `
         <span class="whitelist-item-type ${item.type === 'api' ? 'api' : ''}">${typeText}</span>
@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
     console.log('【AREX-EXACTOR】[Popup] 准备添加白名单:', { pattern, type });
     
     if (!pattern) {
-      alert('请输入域名或接口名');
+      alert('请输入域名、接口名或路径');
       return;
     }
     

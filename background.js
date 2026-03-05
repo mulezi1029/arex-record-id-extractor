@@ -174,6 +174,10 @@ function matchWhitelistRule(item, type, value) {
       return value.startsWith(pattern);
     }
     
+    if (itemType === 'path' && type === 'path') {
+      return value.includes(pattern);
+    }
+    
     if (itemType === 'method' && type === 'method') {
       return value.toLowerCase() === pattern.toLowerCase();
     }
